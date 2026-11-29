@@ -47,6 +47,7 @@ import 'package:musify/utilities/formatter.dart';
 import 'package:musify/widgets/artist_bar.dart';
 import 'package:musify/widgets/explore/explore_feed_view.dart';
 import 'package:musify/widgets/glass/glass_sheet_style.dart';
+import 'package:musify/widgets/glass/glass_toast.dart';
 import 'package:musify/widgets/mini_player_bottom_space.dart';
 import 'package:musify/widgets/playlist_bar.dart';
 import 'package:musify/widgets/radio_station_card.dart';
@@ -874,12 +875,88 @@ class _SearchPageState extends State<SearchPage> {
                     audioHandler.playSongWithRelated(song);
                   },
                 ),
+                const SizedBox(height: 10),
+                actionRow(
+                  icon: FluentIcons.video_24_regular,
+                  title: 'Convert to Video',
+                  subtitle: 'Find and play the official music video',
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _convertSongToVideo(sheetContext, song);
+                  },
+                ),
               ],
             ),
           ),
         );
       },
     );
+  }
+
+  Future<void> _convertSongToVideo(
+    BuildContext context,
+    Map song,
+  ) async {
+    final title = song['title']?.toString() ?? '';
+    final artist = song['artist']?.toString() ?? '';
+    final duration = song['duration'] as int?;
+    final currentVideoId = song['ytid']?.toString();
+
+    if (title.isEmpty || artist.isEmpty) {
+      if (mounted) {
+        showGlassToast(
+          context,
+          'Cannot find video: missing song info',
+          icon: CupertinoIcons.exclamationmark_triangle,
+        );
+      }
+      return;
+    }
+
+    // Show loading indicator
+    showGlassToast(
+      context,
+      'Searching for music video...',
+      icon: CupertinoIcons.search,
+    );
+
+    try {
+      final video = await findMatchingVideo(
+        title: title,
+        artist: artist,
+        durationSeconds: duration,
+        excludeVideoId: currentVideoId,
+      );
+
+      if (video == null) {
+        if (mounted) {
+          showGlassToast(
+            context,
+            'No matching music video found',
+            icon: CupertinoIcons.exclamationmark_triangle,
+          );
+        }
+        return;
+      }
+
+      if (!mounted) return;
+
+      // Queue the video and open the player
+      unawaited(
+        audioHandler.addPlaylistToQueue([video], replace: true, startIndex: 0),
+      );
+      Navigator.of(context, rootNavigator: true).push(
+        NowPlayingRoute(child: const MornyePlayerScreen()),
+      );
+    } catch (e) {
+      if (mounted) {
+        showGlassToast(
+          context,
+          'Failed to convert to video',
+          icon: CupertinoIcons.exclamationmark_triangle,
+        );
+      }
+    }
   }
 }
 

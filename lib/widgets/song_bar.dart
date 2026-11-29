@@ -30,6 +30,8 @@ import 'package:flutter/cupertino.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
+import 'package:musify/mornye_player/routes/now_playing_route.dart';
+import 'package:musify/mornye_player/screens/mornye_player_screen.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/playlist_download_service.dart';
 import 'package:musify/services/playlists_manager.dart';
@@ -164,6 +166,14 @@ List<PopupMenuEntry<String>> _buildSongMenuItems({
           },
         ),
       ),
+    // Convert to Video - only show for online songs with valid metadata
+    if (!offlineMode.value)
+      buildPopupMenuItem<String>(
+        value: 'convert_to_video',
+        icon: FluentIcons.video_24_regular,
+        label: 'Convert to Video',
+        colorScheme: colorScheme,
+      ),
   ];
 }
 
@@ -251,6 +261,73 @@ Future<void> _handleSongMenuAction({
         songDownloadStatus,
       );
       break;
+    case 'convert_to_video':
+      await _convertSongToVideo(context, song, ytid);
+      break;
+  }
+}
+
+Future<void> _convertSongToVideo(
+  BuildContext context,
+  dynamic song,
+  String ytid,
+) async {
+  final title = song is Map ? song['title']?.toString() ?? '' : '';
+  final artist = song is Map ? song['artist']?.toString() ?? '' : '';
+  final duration = song is Map ? song['duration'] as int? : null;
+
+  if (title.isEmpty || artist.isEmpty) {
+    if (context.mounted) {
+      showGlassToast(
+        context,
+        'Cannot find video: missing song info',
+        icon: CupertinoIcons.exclamationmark_triangle,
+      );
+    }
+    return;
+  }
+
+  showGlassToast(
+    context,
+    'Searching for music video...',
+    icon: CupertinoIcons.search,
+  );
+
+  try {
+    final video = await findMatchingVideo(
+      title: title,
+      artist: artist,
+      durationSeconds: duration,
+      excludeVideoId: ytid,
+    );
+
+    if (video == null) {
+      if (context.mounted) {
+        showGlassToast(
+          context,
+          'No matching music video found',
+          icon: CupertinoIcons.exclamationmark_triangle,
+        );
+      }
+      return;
+    }
+
+    if (!context.mounted) return;
+
+    unawaited(
+      audioHandler.addPlaylistToQueue([video], replace: true, startIndex: 0),
+    );
+    Navigator.of(context, rootNavigator: true).push(
+      NowPlayingRoute(child: const MornyePlayerScreen()),
+    );
+  } catch (e) {
+    if (context.mounted) {
+      showGlassToast(
+        context,
+        'Failed to convert to video',
+        icon: CupertinoIcons.exclamationmark_triangle,
+      );
+    }
   }
 }
 

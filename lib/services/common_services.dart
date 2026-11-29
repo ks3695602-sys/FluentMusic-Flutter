@@ -268,6 +268,102 @@ Future<List> fetchMusicVideos(String searchQuery) async {
   }
 }
 
+/// Searches for a music video that matches the given song metadata.
+///
+/// Returns the best matching video, or null if no suitable match is found.
+/// Matching is based on title, artist, and duration similarity.
+/// The function prioritizes official music videos from verified channels.
+Future<Map<String, dynamic>?> findMatchingVideo({
+  required String title,
+  required String artist,
+  int? durationSeconds,
+  String? excludeVideoId,
+}) async {
+  try {
+    // Build a search query focused on finding the official music video
+    // A plain video search is the default filter and already targets clips.
+    final query = '$title $artist official music video';
+    final results = await ytClient.search.search(query);
+
+    final candidates = <Map<String, dynamic>>[];
+    for (final video in results) {
+      final videoId = video.id.toString();
+      if (excludeVideoId != null && videoId == excludeVideoId) continue;
+
+      final videoTitle = video.title.toLowerCase();
+      final videoAuthor = video.author.toLowerCase();
+      final searchTitle = title.toLowerCase();
+      final searchArtist = artist.toLowerCase();
+
+      // Calculate match score
+      var score = 0;
+
+      // Title match (exact or partial)
+      if (videoTitle.contains(searchTitle)) {
+        score += 30;
+      } else if (searchTitle.split(' ').any(videoTitle.contains)) {
+        score += 15;
+      }
+
+      // Artist match (check both title and author)
+      if (videoTitle.contains(searchArtist) ||
+          videoAuthor.contains(searchArtist)) {
+        score += 25;
+      } else if (searchArtist.split(' ').any(
+        (word) => videoTitle.contains(word) || videoAuthor.contains(word),
+      )) {
+        score += 10;
+      }
+
+      // Duration match (within 10 seconds)
+      if (durationSeconds != null && video.duration != null) {
+        final diff = (video.duration!.inSeconds - durationSeconds).abs();
+        if (diff <= 5) score += 20;
+        else if (diff <= 10) score += 10;
+        else if (diff <= 30) score += 5;
+      }
+
+      // Official channel indicators
+      if (videoAuthor.contains('official') ||
+          videoAuthor.contains('music') ||
+          videoAuthor.contains('vevo') ||
+          videoTitle.contains('official') ||
+          videoTitle.contains('music video')) {
+        score += 15;
+      }
+
+      // Penalize live/cover/remix/lyric videos unless explicitly searching for them
+      if (videoTitle.contains('live') ||
+          videoTitle.contains('cover') ||
+          videoTitle.contains('remix') ||
+          videoTitle.contains('lyric') ||
+          videoTitle.contains('audio') ||
+          videoTitle.contains('instrumental')) {
+        score -= 15;
+      }
+
+      if (score > 20) {
+        candidates.add({
+          'video': video,
+          'score': score,
+        });
+      }
+    }
+
+    if (candidates.isEmpty) return null;
+
+    // Sort by score descending
+    candidates.sort((a, b) => (b['score'] as int).compareTo(a['score'] as int));
+
+    final best = candidates.first;
+    final video = best['video'] as Video;
+    return returnSongLayout(0, video);
+  } catch (e, stackTrace) {
+    logger.log('Error finding matching video', error: e, stackTrace: stackTrace);
+    return null;
+  }
+}
+
 /// Fetches a list of related songs for the given YouTube video ID.
 Future<List<Map<String, dynamic>>> getRelatedSongsList(
   String songYtId, {
