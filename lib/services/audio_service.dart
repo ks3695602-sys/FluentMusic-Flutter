@@ -36,6 +36,7 @@ import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/listening_stats_service.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/services/streaming/chunked_stream_proxy.dart';
+import 'package:musify/services/youtube/stream_diagnostics.dart';
 import 'package:musify/utilities/map_utils.dart';
 import 'package:musify/utilities/media_duration.dart';
 import 'package:musify/utilities/mediaitem.dart';
@@ -2024,6 +2025,24 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
     await play();
   }
 
+  void _recordPlaybackFailure(
+    Map song, {
+    required String stage,
+    required String errorKind,
+  }) {
+    final songId = song['ytid']?.toString();
+    if (songId == null || songId.isEmpty) return;
+    recordPlaybackLoadAttempt(
+      PlaybackLoadAttempt(
+        songId: songId,
+        ok: false,
+        elapsedMs: 0,
+        errorKind: errorKind,
+        stage: stage,
+      ),
+    );
+  }
+
   Future<bool> playSong(
     Map song, {
     String? mediaId,
@@ -2063,6 +2082,11 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
 
       if (playback == null) {
         _lastError = 'Failed to get song URL';
+        _recordPlaybackFailure(
+          songData,
+          stage: 'stream_resolution',
+          errorKind: 'no_stream',
+        );
         return false;
       }
 
@@ -2089,6 +2113,11 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       if (audioSource == null) {
         logger.log('Failed to build audio source for ${songData['ytid']}');
         _lastError = 'Failed to build audio source';
+        _recordPlaybackFailure(
+          songData,
+          stage: 'source_build',
+          errorKind: 'no_source',
+        );
         return false;
       }
 
@@ -2104,6 +2133,11 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
     } catch (e, stackTrace) {
       logger.log('Error playing song', error: e, stackTrace: stackTrace);
       _lastError = e.toString();
+      _recordPlaybackFailure(
+        song,
+        stage: 'play_request',
+        errorKind: playbackLoadErrorKind(e),
+      );
       return false;
     }
   }
@@ -2252,9 +2286,41 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
       // source, not whatever session we're about to finish.
       final wasPlayingBeforeSwap = audioPlayer.playing;
 
-      final loadedDuration = await audioPlayer
-          .setAudioSource(audioSource)
-          .timeout(_songTransitionTimeout);
+      final loadStartedAt = DateTime.now();
+      Duration? loadedDuration;
+      try {
+        loadedDuration = await audioPlayer
+            .setAudioSource(audioSource)
+            .timeout(_songTransitionTimeout);
+        if (!isOffline && song['ytid'] != null) {
+          recordPlaybackLoadAttempt(
+            PlaybackLoadAttempt(
+              ok: true,
+              elapsedMs: DateTime.now()
+                  .difference(loadStartedAt)
+                  .inMilliseconds,
+              errorKind: 'none',
+              codec: knownStreamCodecFor(song['ytid'].toString()),
+              container: knownStreamContentTypeFor(song['ytid'].toString()),
+            ),
+          );
+        }
+      } catch (error) {
+        if (!isOffline && song['ytid'] != null) {
+          recordPlaybackLoadAttempt(
+            PlaybackLoadAttempt(
+              ok: false,
+              elapsedMs: DateTime.now()
+                  .difference(loadStartedAt)
+                  .inMilliseconds,
+              errorKind: playbackLoadErrorKind(error),
+              codec: knownStreamCodecFor(song['ytid'].toString()),
+              container: knownStreamContentTypeFor(song['ytid'].toString()),
+            ),
+          );
+        }
+        rethrow;
+      }
 
       // Check once more after the async setAudioSource: a fast offline song
       // could have loaded and started playing while we were buffering/setting up.

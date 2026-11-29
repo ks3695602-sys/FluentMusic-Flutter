@@ -20,18 +20,20 @@
  */
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
-import 'package:go_router/go_router.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/constants/app_constants.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
 import 'package:musify/mornye_player/routes/now_playing_route.dart';
 import 'package:musify/mornye_player/screens/mornye_player_screen.dart';
+import 'package:musify/services/account_service.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/listening_stats_service.dart';
@@ -105,15 +107,23 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface = isDark ? const Color(0xFF000000) : const Color(0xFFF7F7FA);
     final iconBgColor = isDark
         ? CupertinoColors.white.withValues(alpha: 0.12)
         : const Color(0xFF000000).withValues(alpha: 0.08);
     final iconBorderColor = isDark
         ? CupertinoColors.white.withValues(alpha: 0.20)
         : const Color(0xFF000000).withValues(alpha: 0.15);
+    final screenSize = MediaQuery.sizeOf(context);
+    final shortLandscape =
+        screenSize.height < screenSize.width && screenSize.height < 720;
+    final profileName = accountService.displayName.trim();
+    final profileInitial = profileName.isEmpty || profileName == 'Guest'
+        ? ''
+        : profileName.characters.first.toUpperCase();
 
     return Scaffold(
-      backgroundColor: const Color(0xFF000000), // Pure OLED black
+      backgroundColor: surface,
       body: SafeArea(
         bottom: false,
         child: CustomScrollView(
@@ -125,7 +135,11 @@ class _HomePageState extends State<HomePage> {
             SliverPersistentHeader(
               pinned: true,
               delegate: _HomeHeaderDelegate(
+                title: context.l10n?.home ?? 'Home',
+                profileInitial: profileInitial,
                 isDark: isDark,
+                expandedExtent: shortLandscape ? 72.0 : 96.0,
+                expandedTitleSize: shortLandscape ? 28.0 : 34.0,
                 iconBgColor: iconBgColor,
                 iconBorderColor: iconBorderColor,
                 onProfileTap: () => context.go('/settings'),
@@ -199,48 +213,42 @@ class _HomePageState extends State<HomePage> {
     final itemSubColor = isDark
         ? CupertinoColors.white.withValues(alpha: 0.65)
         : const Color(0xFF8E8E93);
+    final inset = _homeInset(context);
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final wide = screenWidth >= 700;
+    final coverSize = wide ? 160.0 : (screenWidth * 0.32).clamp(120.0, 150.0);
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
 
     return ValueListenableBuilder<List>(
       valueListenable: userRecentlyPlayed,
       builder: (context, recents, _) {
         if (recents.isEmpty) return const SizedBox.shrink();
         final displaySongs = recents.take(16).toList();
-        final columnCount = (displaySongs.length / 4).ceil();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: SectionHeader(
-                title: context.l10n?.recentlyPlayed ?? 'Recently Played',
-              ),
+            _HomeSectionHeading(
+              title: context.l10n?.recentlyPlayed ?? 'Recently Played',
+              inset: inset,
             ),
             SizedBox(
-              height: 280,
+              height: coverSize + 54 * textScale,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: EdgeInsets.fromLTRB(inset, 2, inset, 0),
                 clipBehavior: Clip.none,
-                itemCount: columnCount,
-                separatorBuilder: (_, __) => const SizedBox(width: 18),
-                itemBuilder: (context, column) => SizedBox(
-                  width: 286,
-                  child: Column(
-                    children: [
-                      for (var row = 0; row < 4; row++)
-                        if (column * 4 + row < displaySongs.length)
-                          SizedBox(
-                            height: 68,
-                            child: _recentSongTile(
-                              displaySongs[column * 4 + row],
-                              column * 4 + row,
-                              recents,
-                              itemTitleColor,
-                              itemSubColor,
-                            ),
-                          ),
-                    ],
+                itemCount: displaySongs.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 14),
+                itemBuilder: (context, index) => SizedBox(
+                  width: coverSize,
+                  child: _recentCoverCard(
+                    displaySongs[index],
+                    index,
+                    recents,
+                    coverSize,
+                    itemTitleColor,
+                    itemSubColor,
                   ),
                 ),
               ),
@@ -329,7 +337,6 @@ class _HomePageState extends State<HomePage> {
                         size: 168,
                         borderRadius: 20,
                         showTypeLabel: false,
-                        showPlayBadge: true,
                       ),
                       const SizedBox(height: 8),
                       Text(
@@ -362,224 +369,221 @@ class _HomePageState extends State<HomePage> {
 
   static const int _quickPickCount = 12;
 
+  /// Mornye's first shelf: tall 3:4 cards, one full card and the next peeking
+  /// on a phone, a little over four across on a wide pane.
   Widget _buildQuickPicksSection() {
     return AsyncLoader<List<dynamic>>(
       future: _recommendedSongsFuture,
       builder: (context, data) {
         if (data.isEmpty) return const SizedBox.shrink();
         final picks = data.take(_quickPickCount).toList();
-        final width = MediaQuery.sizeOf(context).width * 0.43;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: SectionHeader(title: 'Top Picks'),
-            ),
-            SizedBox(
-              height: width * 4 / 3 + 58,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                clipBehavior: Clip.none,
-                itemCount: picks.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 12),
-                itemBuilder: (context, index) {
-                  final song = picks[index];
-                  final title = song['title']?.toString() ?? '';
-                  final artist = song['artist']?.toString() ?? '';
-                  final artwork =
-                      song['highResImage'] ??
-                      song['image'] ??
-                      song['lowResImage'];
-                  return SizedBox(
-                    width: width,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => _playQuickPick(data, index),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(20),
-                            clipBehavior: Clip.antiAlias,
-                            child: SizedBox(
-                              width: width,
-                              height: width * 4 / 3,
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  FittedBox(
-                                    fit: BoxFit.cover,
-                                    clipBehavior: Clip.hardEdge,
-                                    child: PlaylistArtwork(
-                                      playlistArtwork: artwork?.toString(),
-                                      playlistTitle: title,
-                                      size: width * 4 / 3,
-                                      cubeIcon: CupertinoIcons.music_note,
-                                    ),
-                                  ),
-                                  // Progressive blur-bleed scrim
-                                  Align(
-                                    alignment: Alignment.bottomCenter,
-                                    child: ClipRect(
-                                      child: BackdropFilter(
-                                        filter: ui.ImageFilter.blur(
-                                          sigmaX: 20,
-                                          sigmaY: 20,
-                                          tileMode: TileMode.decal,
-                                        ),
-                                        child: Container(
-                                          height: (width * 4 / 3) * 0.40,
-                                          decoration: BoxDecoration(
-                                            gradient: LinearGradient(
-                                              begin: Alignment.topCenter,
-                                              end: Alignment.bottomCenter,
-                                              colors: [
-                                                Colors.transparent,
-                                                Colors.black.withOpacity(0.85),
-                                              ],
-                                              stops: const [0.0, 1.0],
-                                            ),
-                                          ),
-                                          padding: const EdgeInsets.fromLTRB(
-                                            14,
-                                            0,
-                                            14,
-                                            12,
-                                          ),
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.end,
-                                            children: [
-                                              Text(
-                                                'Top Pick',
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: Colors.white
-                                                      .withOpacity(0.9),
-                                                  letterSpacing: 0.2,
-                                                ),
-                                              ),
-                                              const SizedBox(height: 4),
-                                              Text(
-                                                title,
-                                                maxLines: 2,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
-                                                  fontSize: 16,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: Colors.white,
-                                                  letterSpacing: -0.5,
-                                                  height: 1.2,
-                                                ),
-                                              ),
-                                              const SizedBox(height: 3),
-                                              Text(
-                                                artist,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w500,
-                                                  color: Colors.white
-                                                      .withOpacity(0.7),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+        final inset = _homeInset(context);
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 700;
+            final content = constraints.maxWidth - 2 * inset;
+            final width = wide
+                ? ((content + 12) / 4.6 - 12).clamp(180.0, 300.0)
+                : math.min(content - 44, 280).clamp(160.0, 280.0).toDouble();
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _HomeSectionHeading(
+                  title: 'Top Picks for You',
+                  inset: inset,
+                  top: 8,
+                ),
+                SizedBox(
+                  height: width * 4 / 3,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    physics: const BouncingScrollPhysics(),
+                    padding: EdgeInsets.symmetric(horizontal: inset),
+                    clipBehavior: Clip.none,
+                    itemCount: picks.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 12),
+                    itemBuilder: (context, index) => SizedBox(
+                      width: width,
+                      child: _topPickCard(picks[index], index, data, width),
                     ),
-                  );
-                },
-              ),
-            ),
-          ],
+                  ),
+                ),
+              ],
+            );
+          },
         );
       },
     );
   }
 
-  Widget _recentSongTile(
+  /// A full-bleed cover with its caption over a dark gradient foot. The
+  /// gradient replaces the old live backdrop blur, so a shelf of these cards
+  /// costs one cheap paint instead of a filter per frame.
+  Widget _topPickCard(
+    dynamic song,
+    int index,
+    List<dynamic> songs,
+    double width,
+  ) {
+    final title = song['title']?.toString() ?? '';
+    final artist = song['artist']?.toString() ?? '';
+    final artwork =
+        song['highResImage'] ?? song['image'] ?? song['lowResImage'];
+    final label = artist.isEmpty ? title : '$title, $artist';
+    return Semantics(
+      button: true,
+      label: label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _playQuickPick(songs, index),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: SizedBox(
+            width: width,
+            height: width * 4 / 3,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                FittedBox(
+                  fit: BoxFit.cover,
+                  clipBehavior: Clip.hardEdge,
+                  child: PlaylistArtwork(
+                    playlistArtwork: artwork?.toString(),
+                    playlistTitle: title,
+                    size: width * 4 / 3,
+                    cubeIcon: CupertinoIcons.music_note,
+                  ),
+                ),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.transparent,
+                        Colors.transparent,
+                        Colors.black.withValues(alpha: 0.18),
+                        Colors.black.withValues(alpha: 0.88),
+                      ],
+                      stops: const [0.0, 0.42, 0.62, 1],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 14,
+                  right: 14,
+                  bottom: 12,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Made for you',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white.withValues(alpha: 0.72),
+                          letterSpacing: 0.3,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                          letterSpacing: -0.3,
+                          height: 1.15,
+                        ),
+                      ),
+                      if (artist.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          artist,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                            color: Colors.white.withValues(alpha: 0.7),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// A square cover with its song underneath, as in a record shelf. Tapping
+  /// it keeps the whole recent queue, so playback continues where it was.
+  Widget _recentCoverCard(
     dynamic song,
     int index,
     List recents,
+    double coverSize,
     Color titleColor,
     Color subtitleColor,
   ) {
     final title = song['title']?.toString() ?? '';
     final artist = song['artist']?.toString() ?? '';
     final image = song['highResImage'] ?? song['image'] ?? song['lowResImage'];
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => audioHandler.playPlaylistSong(
-        playlist: {
-          'title': context.l10n?.recentlyPlayed ?? 'Recently Played',
-          'list': recents,
-        },
-        songIndex: index,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
+    return Semantics(
+      button: true,
+      label: artist.isEmpty ? title : '$title, $artist',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => audioHandler.playPlaylistSong(
+          playlist: {
+            'title': context.l10n?.recentlyPlayed ?? 'Recently Played',
+            'list': recents,
+          },
+          songIndex: index,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(12),
               child: PlaylistArtwork(
                 playlistArtwork: image?.toString(),
                 playlistTitle: title,
-                size: 52,
+                size: coverSize,
                 cubeIcon: CupertinoIcons.music_note,
               ),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Theme.of(context).brightness == Brightness.dark
-                          ? Colors.white
-                          : titleColor,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    artist,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Theme.of(context).brightness == Brightness.dark
-                          ? Colors.white60
-                          : subtitleColor,
-                      fontSize: 13,
-                    ),
-                  ),
-                ],
+            const SizedBox(height: 8),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: titleColor,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.2,
               ),
             ),
-            const SizedBox(width: 6),
-            Icon(CupertinoIcons.ellipsis, size: 18, color: subtitleColor),
+            const SizedBox(height: 2),
+            Text(
+              artist,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: subtitleColor,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
           ],
         ),
       ),
@@ -588,8 +592,9 @@ class _HomePageState extends State<HomePage> {
 
   Widget _buildMoreToggle() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final inset = _homeInset(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      padding: EdgeInsets.fromLTRB(inset, 8, inset, 12),
       child: TextButton.icon(
         onPressed: () => setState(() => _showMore = !_showMore),
         icon: Icon(
@@ -623,26 +628,28 @@ class _HomePageState extends State<HomePage> {
     final subColor = isDark
         ? CupertinoColors.white.withValues(alpha: 0.65)
         : const Color(0xFF8E8E93);
+    final inset = _homeInset(context);
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final wide = screenWidth >= 700;
+    final width = wide
+        ? ((screenWidth - 2 * inset + 12) / 3.2 - 12).clamp(200.0, 320.0)
+        : (screenWidth * 0.64).clamp(210.0, 300.0);
 
     return AsyncLoader<List<dynamic>>(
       future: _musicVideosFuture,
       builder: (context, data) {
         final videos = data.whereType<Map>().take(12).toList();
         if (videos.isEmpty) return const SizedBox.shrink();
-        final width = MediaQuery.sizeOf(context).width * 0.62;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: SectionHeader(title: 'Music Videos'),
-            ),
+            _HomeSectionHeading(title: 'Music Videos', inset: inset),
             SizedBox(
-              height: width * 9 / 16 + 66,
+              height: width * 9 / 16 + 70,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                padding: EdgeInsets.fromLTRB(inset, 2, inset, 0),
                 clipBehavior: Clip.none,
                 itemCount: videos.length,
                 separatorBuilder: (_, __) => const SizedBox(width: 12),
@@ -907,32 +914,79 @@ class _HomePageState extends State<HomePage> {
   }
 }
 
-/// Large "Listen Now" title that collapses into a compact blurred bar.
+/// Horizontal page margin. Tablets and landscape windows get the wider
+/// inset Mornye uses, so shelves never hug a long edge.
+double _homeInset(BuildContext context) {
+  return MediaQuery.sizeOf(context).width >= 700 ? 24 : 16;
+}
+
+/// A compact shelf heading, quieter than the 22 px section titles used by
+/// deeper library pages.
+class _HomeSectionHeading extends StatelessWidget {
+  const _HomeSectionHeading({
+    required this.title,
+    required this.inset,
+    this.top = 18,
+  });
+
+  final String title;
+  final double inset;
+  final double top;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(inset, top, inset, 10),
+      child: Text(
+        title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: isDark ? CupertinoColors.white : const Color(0xFF1C1C1E),
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.4,
+        ),
+      ),
+    );
+  }
+}
+
+/// Large "Home" title that collapses into a compact blurred bar, with the
+/// profile avatar on the title's line as in the Mornye reference.
 ///
 /// The blur layer only exists once the header is actually collapsing, so the
 /// page pays zero backdrop cost at rest.
 class _HomeHeaderDelegate extends SliverPersistentHeaderDelegate {
   const _HomeHeaderDelegate({
+    required this.title,
+    required this.profileInitial,
     required this.isDark,
+    required this.expandedExtent,
+    required this.expandedTitleSize,
     required this.iconBgColor,
     required this.iconBorderColor,
     required this.onProfileTap,
     required this.onThemeToggle,
   });
 
+  final String title;
+  final String profileInitial;
   final bool isDark;
+  final double expandedExtent;
+  final double expandedTitleSize;
   final Color iconBgColor;
   final Color iconBorderColor;
   final VoidCallback onProfileTap;
   final VoidCallback onThemeToggle;
 
-  // Keep the large title close to the hero card. The old 108 px header left a
-  // blank band above the title on every tunnel/punch-hole Android phone.
-  static const double _maxExtent = 88;
+  // Short landscape windows give the title less headroom so the first shelf
+  // starts higher, matching the Mornye header's shortened variant.
   static const double _minExtent = 56;
 
   @override
-  double get maxExtent => _maxExtent;
+  double get maxExtent => expandedExtent;
 
   @override
   double get minExtent => _minExtent;
@@ -943,15 +997,16 @@ class _HomeHeaderDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
-    final t = (shrinkOffset / (_maxExtent - _minExtent)).clamp(0.0, 1.0);
+    final t = (shrinkOffset / (expandedExtent - _minExtent)).clamp(0.0, 1.0);
     final titleColor = isDark ? CupertinoColors.white : const Color(0xFF1C1C1E);
     final surface = isDark ? const Color(0xFF000000) : const Color(0xFFF7F7FA);
-    final titleSize = ui.lerpDouble(30, 19, t)!;
+    final titleSize = ui.lerpDouble(expandedTitleSize, 20, t)!;
     final titleWeight = t > 0.55 ? FontWeight.w700 : FontWeight.w800;
+    final inset = MediaQuery.sizeOf(context).width >= 700 ? 24.0 : 16.0;
 
     final content = Container(
       color: surface.withValues(alpha: 0.84 * t),
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: EdgeInsets.symmetric(horizontal: inset),
       child: Stack(
         children: <Widget>[
           Align(
@@ -959,12 +1014,12 @@ class _HomeHeaderDelegate extends SliverPersistentHeaderDelegate {
             child: Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Text(
-                'Listen Now',
+                title,
                 style: TextStyle(
                   color: titleColor,
                   fontSize: titleSize,
                   fontWeight: titleWeight,
-                  letterSpacing: -0.6,
+                  letterSpacing: -0.8,
                 ),
               ),
             ),
@@ -990,7 +1045,7 @@ class _HomeHeaderDelegate extends SliverPersistentHeaderDelegate {
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: iconBgColor,
-                          border: Border.all(color: iconBorderColor, width: 1),
+                          border: Border.all(color: iconBorderColor),
                         ),
                         child: Icon(
                           isDark
@@ -1003,20 +1058,35 @@ class _HomeHeaderDelegate extends SliverPersistentHeaderDelegate {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  GestureDetector(
-                    onTap: onProfileTap,
-                    child: Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: iconBgColor,
-                        border: Border.all(color: iconBorderColor, width: 1),
-                      ),
-                      child: Icon(
-                        CupertinoIcons.person_crop_circle_fill,
-                        color: titleColor,
-                        size: 24,
+                  Semantics(
+                    button: true,
+                    label: 'Open profile',
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onProfileTap,
+                      child: Container(
+                        width: 42,
+                        height: 42,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: iconBgColor,
+                          border: Border.all(color: iconBorderColor),
+                        ),
+                        child: profileInitial.isEmpty
+                            ? Icon(
+                                CupertinoIcons.person_crop_circle_fill,
+                                color: titleColor,
+                                size: 25,
+                              )
+                            : Text(
+                                profileInitial,
+                                style: TextStyle(
+                                  color: titleColor,
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                       ),
                     ),
                   ),
@@ -1040,7 +1110,11 @@ class _HomeHeaderDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   bool shouldRebuild(covariant _HomeHeaderDelegate oldDelegate) {
-    return oldDelegate.isDark != isDark ||
+    return oldDelegate.title != title ||
+        oldDelegate.profileInitial != profileInitial ||
+        oldDelegate.isDark != isDark ||
+        oldDelegate.expandedExtent != expandedExtent ||
+        oldDelegate.expandedTitleSize != expandedTitleSize ||
         oldDelegate.iconBgColor != iconBgColor ||
         oldDelegate.iconBorderColor != iconBorderColor ||
         oldDelegate.onProfileTap != onProfileTap ||

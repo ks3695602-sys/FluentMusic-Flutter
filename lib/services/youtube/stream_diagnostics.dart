@@ -55,6 +55,64 @@ class StreamAttempt {
 /// The most recent attempts, newest first.
 final streamDiagnostics = ValueNotifier<List<StreamAttempt>>(const []);
 
+/// Safe player-load outcomes used to diagnose device-specific failures.
+/// Raw exception text and stream URLs are deliberately never stored here.
+class PlaybackLoadAttempt {
+  PlaybackLoadAttempt({
+    this.songId,
+    required this.ok,
+    required this.elapsedMs,
+    required this.errorKind,
+    this.stage = 'player_load',
+    this.codec,
+    this.container,
+    this.bitrate,
+  }) : at = DateTime.now();
+
+  final DateTime at;
+  final String? songId;
+  final bool ok;
+  final int elapsedMs;
+  final String errorKind;
+  final String stage;
+  final String? codec;
+  final String? container;
+  final int? bitrate;
+
+  String get formatSummary => [
+    if (codec != null && codec!.isNotEmpty) codec!,
+    if (container != null && container!.isNotEmpty) container!,
+    if (bitrate != null && bitrate! > 0) '${(bitrate! / 1000).round()} kbps',
+  ].join(' · ');
+}
+
+final playbackLoadDiagnostics = ValueNotifier<List<PlaybackLoadAttempt>>(
+  const [],
+);
+
+void recordPlaybackLoadAttempt(PlaybackLoadAttempt attempt) {
+  final next = [attempt, ...playbackLoadDiagnostics.value];
+  if (next.length > 40) next.removeRange(40, next.length);
+  playbackLoadDiagnostics.value = List.unmodifiable(next);
+}
+
+String playbackLoadErrorKind(Object error) {
+  final text = error.toString().toLowerCase();
+  if (text.contains('timeout') || text.contains('timed out')) return 'timeout';
+  if (text.contains('socket') ||
+      text.contains('http') ||
+      text.contains('network')) {
+    return 'network';
+  }
+  if (text.contains('decoder') ||
+      text.contains('codec') ||
+      text.contains('format')) {
+    return 'decoder/format';
+  }
+  if (text.contains('platformexception')) return 'platform';
+  return 'other';
+}
+
 const _maxEntries = 80;
 
 void recordStreamAttempt(StreamAttempt attempt) {
@@ -65,4 +123,5 @@ void recordStreamAttempt(StreamAttempt attempt) {
 
 void clearStreamDiagnostics() {
   streamDiagnostics.value = const [];
+  playbackLoadDiagnostics.value = const [];
 }

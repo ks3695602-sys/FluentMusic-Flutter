@@ -65,54 +65,202 @@ class StreamDiagnosticsPage extends StatelessWidget {
         valueListenable: streamDiagnostics,
         builder: (context, attempts, _) {
           if (attempts.isEmpty) {
-            return Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    CupertinoIcons.waveform_path_ecg,
-                    size: 44,
-                    color: subtitleColor,
+            return ValueListenableBuilder<List<PlaybackLoadAttempt>>(
+              valueListenable: playbackLoadDiagnostics,
+              builder: (context, loads, _) {
+                if (loads.isNotEmpty) {
+                  return ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      Text(
+                        'Player load results (safe diagnostics; no URLs or raw errors)',
+                        style: TextStyle(color: subtitleColor, fontSize: 12),
+                      ),
+                      const SizedBox(height: 8),
+                      for (final load in loads)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: _PlaybackLoadRow(
+                            attempt: load,
+                            isDark: isDark,
+                            titleColor: titleColor,
+                            subtitleColor: subtitleColor,
+                          ),
+                        ),
+                      const MiniPlayerBottomSpace(),
+                    ],
+                  );
+                }
+                return Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        CupertinoIcons.waveform_path_ecg,
+                        size: 44,
+                        color: subtitleColor,
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        'No attempts yet',
+                        style: TextStyle(
+                          color: titleColor,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Play a track and resolver/player results will show up here.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: subtitleColor, fontSize: 13),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 14),
-                  Text(
-                    'No attempts yet',
-                    style: TextStyle(
-                      color: titleColor,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Play a track and every client it asked will show up here.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: subtitleColor, fontSize: 13),
-                  ),
-                ],
-              ),
+                );
+              },
             );
           }
 
-          return ListView.separated(
+          return ListView(
             physics: const BouncingScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-            itemCount: attempts.length + 1,
-            separatorBuilder: (_, __) => const SizedBox(height: 8),
-            itemBuilder: (context, index) {
-              if (index == attempts.length) {
-                return const MiniPlayerBottomSpace();
-              }
-              return _AttemptRow(
-                attempt: attempts[index],
-                isDark: isDark,
-                titleColor: titleColor,
-                subtitleColor: subtitleColor,
-              );
-            },
+            children: [
+              Text(
+                'Player load results (safe diagnostics; no URLs or raw errors)',
+                style: TextStyle(color: subtitleColor, fontSize: 12),
+              ),
+              const SizedBox(height: 8),
+              ValueListenableBuilder<List<PlaybackLoadAttempt>>(
+                valueListenable: playbackLoadDiagnostics,
+                builder: (context, loads, _) {
+                  if (loads.isEmpty) {
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        'No player-load attempts recorded yet.',
+                        style: TextStyle(color: subtitleColor, fontSize: 12),
+                      ),
+                    );
+                  }
+                  return Column(
+                    children: [
+                      for (final load in loads)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: _PlaybackLoadRow(
+                            attempt: load,
+                            isDark: isDark,
+                            titleColor: titleColor,
+                            subtitleColor: subtitleColor,
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Stream resolver attempts',
+                style: TextStyle(
+                  color: titleColor,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              for (final attempt in attempts)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: _AttemptRow(
+                    attempt: attempt,
+                    isDark: isDark,
+                    titleColor: titleColor,
+                    subtitleColor: subtitleColor,
+                  ),
+                ),
+              const MiniPlayerBottomSpace(),
+            ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _PlaybackLoadRow extends StatelessWidget {
+  const _PlaybackLoadRow({
+    required this.attempt,
+    required this.isDark,
+    required this.titleColor,
+    required this.subtitleColor,
+  });
+
+  final PlaybackLoadAttempt attempt;
+  final bool isDark;
+  final Color titleColor;
+  final Color subtitleColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = attempt.ok
+        ? const Color(0xFF34C759)
+        : const Color(0xFFFF453A);
+    final format = attempt.formatSummary;
+    final itemLabel = attempt.stage == 'stream_resolution'
+        ? 'Stream resolution'
+        : attempt.stage == 'source_build'
+        ? 'Source build'
+        : attempt.stage == 'play_request'
+        ? 'Playback request'
+        : 'Player load';
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.06)
+            : Colors.white.withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                attempt.ok
+                    ? CupertinoIcons.checkmark_circle_fill
+                    : CupertinoIcons.xmark_circle_fill,
+                color: accent,
+                size: 16,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '${attempt.ok ? 'Playback succeeded' : 'Playback failed'} · $itemLabel',
+                  style: TextStyle(
+                    color: titleColor,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Text(
+                '${attempt.elapsedMs} ms',
+                style: TextStyle(color: subtitleColor, fontSize: 11.5),
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          Text(
+            [attempt.errorKind, if (format.isNotEmpty) format].join(' · '),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: subtitleColor, fontSize: 11.5),
+          ),
+        ],
       ),
     );
   }
@@ -159,7 +307,10 @@ class _AttemptRow extends StatelessWidget {
               Container(
                 width: 8,
                 height: 8,
-                decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
+                decoration: BoxDecoration(
+                  color: accent,
+                  shape: BoxShape.circle,
+                ),
               ),
               const SizedBox(width: 8),
               Expanded(

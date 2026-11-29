@@ -260,10 +260,7 @@ Future<List> fetchSongsList(String searchQuery) async {
 /// returns real clips with wide thumbnails and durations.
 Future<List> fetchMusicVideos(String searchQuery) async {
   try {
-    final results = await ytClient.search.search(
-      searchQuery,
-      filter: TypeFilters.video,
-    );
+    final results = await ytClient.search.search(searchQuery);
     return results.map((video) => returnSongLayout(0, video)).toList();
   } catch (e, stackTrace) {
     logger.log('Error in fetchMusicVideos', error: e, stackTrace: stackTrace);
@@ -914,6 +911,9 @@ int? knownStreamLengthFor(String songId) {
 }
 
 /// MIME type of the container resolved for [songId] this session.
+String? knownStreamCodecFor(String songId) =>
+    _getSelectedAudioStream(songId)?.codec.toString();
+
 String? knownStreamContentTypeFor(String songId) {
   final container = _getSelectedAudioStream(songId)?.container.name;
   switch (container) {
