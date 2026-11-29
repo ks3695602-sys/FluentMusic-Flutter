@@ -103,7 +103,10 @@ void reloadSongLibraryStateFromStorage() {
 }
 
 // Timeouts and durations used across manifest fetching and cache validation.
-const Duration _manifestTimeout = Duration(seconds: 45);
+// A healthy ladder resolves in a few seconds; twenty seconds is long enough
+// for a slow client without letting a dead video stall the queue for most of
+// a minute before the next track starts.
+const Duration _manifestTimeout = Duration(seconds: 20);
 const Duration _cacheValidationDuration = Duration(hours: 1);
 const Duration _cacheProbeTimeout = Duration(seconds: 5);
 
@@ -245,6 +248,25 @@ Future<List> fetchSongsList(String searchQuery) async {
     return songsList;
   } catch (e, stackTrace) {
     logger.log('Error in fetchSongsList', error: e, stackTrace: stackTrace);
+    return [];
+  }
+}
+
+/// Fetches music videos (wide 16:9 clips) for the Videos tab.
+///
+/// This deliberately skips the YouTube Music "Songs" shelf used by
+/// [fetchSongsList]: those rows are audio-first and their artwork is a square
+/// cover, which looks wrong in a video card. A video-filtered general search
+/// returns real clips with wide thumbnails and durations.
+Future<List> fetchMusicVideos(String searchQuery) async {
+  try {
+    final results = await ytClient.search.search(
+      searchQuery,
+      filter: TypeFilters.video,
+    );
+    return results.map((video) => returnSongLayout(0, video)).toList();
+  } catch (e, stackTrace) {
+    logger.log('Error in fetchMusicVideos', error: e, stackTrace: stackTrace);
     return [];
   }
 }
@@ -1043,11 +1065,14 @@ Future<String?> _fetchSongStreamUrl(
       }
 
       // Every InnerTube client refused this track. The Cobalt bridge is the
-      // last resort, and only the public video id is sent to it.
-      final remoteUrl = await resolveRemoteAudioUrl(songId);
-      if (remoteUrl != null) {
-        unawaited(addOrUpdateData<String>('cache', cacheKey, remoteUrl));
-        return remoteUrl;
+      // last resort, and only the public video id is sent to it. A clip that
+      // YouTube itself called unplayable will not be fixed by another host.
+      if (!isSongMarkedUnplayable(songId)) {
+        final remoteUrl = await resolveRemoteAudioUrl(songId);
+        if (remoteUrl != null) {
+          unawaited(addOrUpdateData<String>('cache', cacheKey, remoteUrl));
+          return remoteUrl;
+        }
       }
       logger.log('fetchSongStreamUrl: no audio streams for $songId');
       return null;

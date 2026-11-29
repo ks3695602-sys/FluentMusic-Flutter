@@ -149,6 +149,9 @@ class MusicVideoController extends ChangeNotifier {
   /// Videos whose held height wouldn't decode here, played at Auto instead.
   final Set<String> _stepDown = {};
 
+  /// Transient failures already retried once, so a dead clip can't loop.
+  final Set<String> _retried = {};
+
   bool _qualityLoaded = false;
 
   /// Holds the picture at [height] from now on, or lets Auto choose with null.
@@ -264,6 +267,22 @@ class MusicVideoController extends ChangeNotifier {
       if (_loadedCap > _autoHeight && _stepDown.add(videoId)) {
         return load(videoId);
       }
+      // A timeout or a cold CDN connection is worth one quiet retry; a clip
+      // YouTube itself calls unplayable is not.
+      final refusal = error.toString().toLowerCase();
+      final definitive =
+          refusal.contains('unplayable') || refusal.contains('unavailable');
+      final networkFailure =
+          refusal.contains('socket') ||
+          refusal.contains('timed out') ||
+          refusal.contains('timeout') ||
+          refusal.contains('connection reset') ||
+          refusal.contains('network is unreachable') ||
+          refusal.contains('software caused connection abort');
+      if (!definitive && networkFailure && _retried.add(videoId)) {
+        await Future<void>.delayed(const Duration(seconds: 1));
+        if (_isCurrent(generation)) return load(videoId);
+      }
       _setStatus(MusicVideoStatus.error);
       await _disposeVideoController();
       return false;
@@ -315,18 +334,54 @@ class MusicVideoController extends ChangeNotifier {
     final cached = _cachedStream(videoId, cap);
     if (cached != null) return cached;
 
-    final manifest = await getManifestWithFallback(
-      ytClient,
-      videoId,
-      timeout: const Duration(seconds: 30),
+    StreamManifest? manifest;
+    try {
+      manifest = await getManifestWithFallback(
+        ytClient,
+        videoId,
+        timeout: const Duration(seconds: 15),
+      );
+    } catch (error) {
+      developer.log(
+        'music video: audio ladder failed for $videoId: $error',
+        name: 'MusicVideo',
+      );
+    }
+
+    // The ladder picks an identity that can serve audio. A few identities
+    // answer with audio rows only, which would leave a music video blank even
+    // though the track is playing. Ask the extractor's default client for a
+    // picture before declaring the clip unplayable.
+    if (manifest == null || manifest.videoOnly.isEmpty) {
+      try {
+        manifest = await ytClient.videos.streams
+            .getManifest(videoId)
+            .timeout(const Duration(seconds: 15));
+      } catch (error) {
+        developer.log(
+          'music video: default manifest failed for $videoId: $error',
+          name: 'MusicVideo',
+        );
+      }
+    }
+
+    final videoOnly = manifest?.videoOnly ?? const <VideoOnlyStreamInfo>[];
+    final stream = _selectStream(videoOnly, cap);
+    final picked = stream == null
+        ? 'none'
+        : '${stream.videoResolution.height}p ${stream.videoCodec} '
+              '${stream.container.name}';
+    developer.log(
+      'music video: $videoId has ${videoOnly.length} picture streams; '
+      'picked $picked',
+      name: 'MusicVideo',
     );
-    final stream = _selectStream(manifest.videoOnly, cap);
     if (stream != null) {
       _streams[videoId] = _CachedStream(
         stream,
         cap,
         DateTime.now(),
-        _heightsIn(manifest.videoOnly),
+        _heightsIn(videoOnly),
       );
       while (_streams.length > _maxCachedStreams) {
         _streams.remove(_streams.keys.first);

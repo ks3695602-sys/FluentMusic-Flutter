@@ -39,6 +39,7 @@ import 'package:musify/localization/app_localizations.dart';
 import 'package:musify/mornye_player/l10n/l10n.dart' as mornye_l10n;
 import 'package:musify/services/account_service.dart';
 import 'package:musify/services/announcements/announcement_service.dart';
+import 'package:musify/services/app_messenger.dart';
 import 'package:musify/services/updates/update_service.dart';
 import 'package:musify/widgets/updates/update_prompt.dart';
 import 'package:musify/services/ytmusic_auth_service.dart';
@@ -312,6 +313,7 @@ class _MusifyState extends State<Musify> with WidgetsBindingObserver {
           ),
           child: MaterialApp.router(
             title: 'FluentMusic',
+            scaffoldMessengerKey: appScaffoldMessengerKey,
             // GlassTheme.brightnessOf reads the Cupertino pin before it falls
             // back to the OS. Pinning here (instead of overriding GlassTheme
             // above the whole app) keeps every page's glass variant aligned

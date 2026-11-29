@@ -29,6 +29,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:musify/constants/clients.dart';
 import 'package:musify/main.dart';
 import 'package:musify/models/position_data.dart';
+import 'package:musify/services/app_messenger.dart';
 import 'package:musify/services/audio_service_android_auto.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/data_manager.dart';
@@ -44,14 +45,21 @@ import 'package:rxdart/rxdart.dart';
 
 class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
   MusifyAudioHandler() {
-    final androidEqualizer = Platform.isAndroid ? AndroidEqualizer() : null;
-    _androidEqualizer = androidEqualizer;
+    // The AndroidEqualizer is deliberately NOT attached to the audio pipeline.
+    //
+    // just_audio 0.10.6 activates every pipeline effect inside setAudioSource()
+    // and asks the native side for its parameters. While an audio session is
+    // being created the native Equalizer object can still be null, so
+    // getNumberOfBands() throws a NullPointerException. That surfaces as a
+    // PlatformException from setAudioSource(), fails the track, and the
+    // handler skips songs until it stops after three consecutive errors -
+    // the intermittent "sometimes nothing plays" bug. The effect is attached
+    // at construction time and cannot be added later, so it stays off until a
+    // patched player is vendored.
+    _androidEqualizer = null;
     audioPlayer = AudioPlayer(
       handleInterruptions: isMobilePlatform,
       handleAudioSessionActivation: isMobilePlatform,
-      audioPipeline: androidEqualizer == null
-          ? null
-          : AudioPipeline(androidAudioEffects: [androidEqualizer]),
       audioLoadConfiguration: const AudioLoadConfiguration(
         androidLoadControl: AndroidLoadControl(
           // BitChord's PlaybackService keeps fifteen minutes ahead and
@@ -872,11 +880,20 @@ class MusifyAudioHandler extends BaseAudioHandler implements AndroidAutoHost {
 
     if (_consecutiveErrors >= _maxConsecutiveErrors) {
       logger.log('Max consecutive errors reached. Stopping playback.');
+      showPlaybackNotice(
+        'Playback stopped: the last tracks could not be loaded. '
+        'Check your connection and try again.',
+      );
       unawaited(stop());
       return;
     }
 
     if (_canRetryPlayback()) {
+      if (_consecutiveErrors == 1) {
+        showPlaybackNotice(
+          'This track could not be played — skipping to the next one.',
+        );
+      }
       final failedSongIndex = _currentQueueIndex;
       Future.delayed(_errorRetryDelay, () {
         // Only retry if still on the same song (user didn't manually change tracks)

@@ -27,7 +27,6 @@ import 'package:musify/constants/app_constants.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
 import 'package:musify/mornye_player/models/player_background_mode.dart';
-import 'package:musify/screens/equalizer_page.dart';
 import 'package:musify/screens/settings/stream_diagnostics_page.dart';
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/canvas/canvas_cache.dart';
@@ -769,23 +768,6 @@ class PlaybackSettingsPage extends StatelessWidget {
                           );
                         },
                       ),
-                    );
-                  },
-                ),
-                GlassListTile(
-                  leading: const Icon(
-                    CupertinoIcons.slider_horizontal_3,
-                    color: Color(0xFFAF52DE),
-                  ),
-                  title: Text('Equalizer', style: TextStyle(color: titleColor)),
-                  subtitle: Text(
-                    'Adjust bass, virtualizer, and frequency bands',
-                    style: TextStyle(color: subtitleColor, fontSize: 12),
-                  ),
-                  trailing: GlassListTile.chevron,
-                  onTap: () {
-                    Navigator.of(context).push(
-                      CupertinoPageRoute(builder: (_) => const EqualizerPage()),
                     );
                   },
                 ),

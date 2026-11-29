@@ -22,6 +22,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter/cupertino.dart';
@@ -29,6 +30,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:musify/constants/app_constants.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
+import 'package:musify/mornye_player/routes/now_playing_route.dart';
+import 'package:musify/mornye_player/screens/mornye_player_screen.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/listening_stats_service.dart';
@@ -38,6 +41,7 @@ import 'package:musify/services/settings_manager.dart';
 import 'package:musify/services/ytmusic_library_store.dart';
 import 'package:musify/utilities/app_utils.dart';
 import 'package:musify/utilities/async_loader.dart';
+import 'package:musify/utilities/formatter.dart';
 import 'package:musify/utilities/listening_stats_utils.dart';
 import 'package:musify/widgets/announcement_box.dart';
 import 'package:musify/widgets/home/home_artists_rail.dart';
@@ -61,6 +65,7 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   late final Future<List> _suggestedPlaylistsFuture;
+  late final Future<List> _musicVideosFuture;
   bool _showMore = false;
   late Future<List> _recommendedSongsFuture;
 
@@ -71,6 +76,13 @@ class _HomePageState extends State<HomePage> {
       playlistsNum: recommendedCubesNumber,
     );
     _recommendedSongsFuture = getRecommendedSongs();
+    final seedArtist = userRecentlyPlayed.value
+        .whereType<Map>()
+        .map((song) => song['artist']?.toString().trim() ?? '')
+        .firstWhere((artist) => artist.isNotEmpty, orElse: () => '');
+    _musicVideosFuture = fetchMusicVideos(
+      seedArtist.isEmpty ? 'music videos' : '$seedArtist music videos',
+    );
     externalRecommendations.addListener(_refreshRecommendedSongs);
     // Restore the cached account library immediately, then refresh it in the
     // background if the last sync is older than six hours.
@@ -155,6 +167,7 @@ class _HomePageState extends State<HomePage> {
             ),
             // Top Picks carousel is the primary, artwork-led Home entry point.
             SliverToBoxAdapter(child: _buildQuickPicksSection()),
+            SliverToBoxAdapter(child: _buildMusicVideosSection()),
             SliverToBoxAdapter(child: _buildRecentlyPlayedSection()),
             SliverToBoxAdapter(child: _buildMoreToggle()),
             if (_showMore) ...[
@@ -412,7 +425,11 @@ class _HomePageState extends State<HomePage> {
                                     alignment: Alignment.bottomCenter,
                                     child: ClipRect(
                                       child: BackdropFilter(
-                                        filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20, tileMode: TileMode.decal),
+                                        filter: ui.ImageFilter.blur(
+                                          sigmaX: 20,
+                                          sigmaY: 20,
+                                          tileMode: TileMode.decal,
+                                        ),
                                         child: Container(
                                           height: (width * 4 / 3) * 0.40,
                                           decoration: BoxDecoration(
@@ -426,17 +443,25 @@ class _HomePageState extends State<HomePage> {
                                               stops: const [0.0, 1.0],
                                             ),
                                           ),
-                                          padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                                          padding: const EdgeInsets.fromLTRB(
+                                            14,
+                                            0,
+                                            14,
+                                            12,
+                                          ),
                                           child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            mainAxisAlignment: MainAxisAlignment.end,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.end,
                                             children: [
                                               Text(
                                                 'Top Pick',
                                                 style: TextStyle(
                                                   fontSize: 11,
                                                   fontWeight: FontWeight.w600,
-                                                  color: Colors.white.withOpacity(0.9),
+                                                  color: Colors.white
+                                                      .withOpacity(0.9),
                                                   letterSpacing: 0.2,
                                                 ),
                                               ),
@@ -461,7 +486,8 @@ class _HomePageState extends State<HomePage> {
                                                 style: TextStyle(
                                                   fontSize: 12,
                                                   fontWeight: FontWeight.w500,
-                                                  color: Colors.white.withOpacity(0.7),
+                                                  color: Colors.white
+                                                      .withOpacity(0.7),
                                                 ),
                                               ),
                                             ],
@@ -586,6 +612,188 @@ class _HomePageState extends State<HomePage> {
       playlist: {'title': 'Quick Picks', 'list': songs},
       songIndex: index,
     );
+  }
+
+  /// Wide 16:9 clips under Top Picks. The first recent artist seeds the query,
+  /// so the rail reflects what this listener actually plays; a cold install
+  /// falls back to a general music-video search.
+  Widget _buildMusicVideosSection() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final titleColor = isDark ? CupertinoColors.white : const Color(0xFF1C1C1E);
+    final subColor = isDark
+        ? CupertinoColors.white.withValues(alpha: 0.65)
+        : const Color(0xFF8E8E93);
+
+    return AsyncLoader<List<dynamic>>(
+      future: _musicVideosFuture,
+      builder: (context, data) {
+        final videos = data.whereType<Map>().take(12).toList();
+        if (videos.isEmpty) return const SizedBox.shrink();
+        final width = MediaQuery.sizeOf(context).width * 0.62;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: SectionHeader(title: 'Music Videos'),
+            ),
+            SizedBox(
+              height: width * 9 / 16 + 66,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                clipBehavior: Clip.none,
+                itemCount: videos.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 12),
+                itemBuilder: (context, index) {
+                  final video = videos[index];
+                  final title = (video['title'] ?? '').toString().trim();
+                  final artist = (video['artist'] ?? video['videoAuthor'] ?? '')
+                      .toString()
+                      .trim();
+                  final thumbnail =
+                      [
+                            video['image'],
+                            video['highResImage'],
+                            video['lowResImage'],
+                          ]
+                          .map((value) => value?.toString() ?? '')
+                          .firstWhere(
+                            (value) => value.isNotEmpty,
+                            orElse: () => '',
+                          );
+                  final duration = video['duration'];
+                  return SizedBox(
+                    width: width,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _playMusicVideos(videos, index),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(16),
+                            child: SizedBox(
+                              width: width,
+                              height: width * 9 / 16,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  if (thumbnail.isNotEmpty)
+                                    CachedNetworkImage(
+                                      imageUrl: thumbnail,
+                                      fit: BoxFit.cover,
+                                      placeholder: (_, __) => const ColoredBox(
+                                        color: Color(0xFF1C1C1E),
+                                      ),
+                                      errorWidget: (_, __, ___) =>
+                                          const ColoredBox(
+                                            color: Color(0xFF1C1C1E),
+                                            child: Icon(
+                                              FluentIcons.video_24_regular,
+                                              color: CupertinoColors.systemGrey,
+                                            ),
+                                          ),
+                                    )
+                                  else
+                                    const ColoredBox(
+                                      color: Color(0xFF1C1C1E),
+                                      child: Icon(
+                                        FluentIcons.video_24_regular,
+                                        color: CupertinoColors.systemGrey,
+                                      ),
+                                    ),
+                                  if (duration is int && duration > 0)
+                                    Positioned(
+                                      right: 6,
+                                      bottom: 6,
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          color: CupertinoColors.black
+                                              .withValues(alpha: 0.72),
+                                          borderRadius: BorderRadius.circular(
+                                            5,
+                                          ),
+                                        ),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 2,
+                                          ),
+                                          child: Text(
+                                            formatDuration(duration),
+                                            style: const TextStyle(
+                                              color: CupertinoColors.white,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  Center(
+                                    child: Icon(
+                                      FluentIcons.play_circle_24_filled,
+                                      color: CupertinoColors.white.withValues(
+                                        alpha: 0.92,
+                                      ),
+                                      size: 34,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              height: 1.2,
+                              color: titleColor,
+                            ),
+                          ),
+                          if (artist.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              artist,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 12, color: subColor),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _playMusicVideos(List<Map> videos, int index) async {
+    if (videos.isEmpty) return;
+    unawaited(
+      audioHandler.playPlaylistSong(
+        playlist: {'title': 'Music Videos', 'list': videos},
+        songIndex: index,
+      ),
+    );
+    if (!mounted) return;
+    // The root navigator hosts the full player above the tab shell; the tab's
+    // own navigator would tuck it under the dock.
+    await Navigator.of(
+      context,
+      rootNavigator: true,
+    ).push(NowPlayingRoute(child: const MornyePlayerScreen()));
   }
 
   Widget _buildArtistsSection() {

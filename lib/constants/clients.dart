@@ -166,6 +166,14 @@ void _markUnplayable(String songId) {
   _unplayableUntil[songId] = DateTime.now().add(_unplayableTtl);
 }
 
+/// A response YouTube gives for the id itself rather than for one identity:
+/// removed, private or blocked everywhere. Walking the rest of the ladder only
+/// makes a dead queue row wait half a minute before the skip.
+bool _isGloballyUnplayable(Object? error) {
+  final text = error?.toString().toLowerCase() ?? '';
+  return text.contains('unplayable');
+}
+
 /// A refusal that a retry cannot fix: the track is gone, region-locked or
 /// every identity was answered with 403/410. Timeouts and socket errors are
 /// deliberately excluded — those are worth retrying once the network recovers.
@@ -173,6 +181,7 @@ bool _isDefinitiveRefusal(Object? error) {
   final text = error?.toString().toLowerCase() ?? '';
   if (text.isEmpty) return false;
   return text.contains('unavailable') ||
+      text.contains('unplayable') ||
       text.contains('not available') ||
       text.contains('refused') ||
       text.contains('403') ||
@@ -462,6 +471,10 @@ Future<StreamManifest> getManifestWithFallback(
       );
       lastError = error;
       lastStack = stackTrace;
+      // "Video is unplayable" is an answer about the id, not this client.
+      // Stop here so the queue skips in seconds instead of trying every
+      // identity for half a minute.
+      if (_isGloballyUnplayable(error)) break;
     }
   }
 

@@ -21,6 +21,7 @@
 
 import 'dart:async';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -32,6 +33,8 @@ import 'package:musify/database/radio_stations.db.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
 import 'package:musify/models/radio_model.dart';
+import 'package:musify/mornye_player/routes/now_playing_route.dart';
+import 'package:musify/mornye_player/screens/mornye_player_screen.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/playlists_manager.dart';
@@ -40,6 +43,7 @@ import 'package:musify/services/search_bridge.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/app_utils.dart';
 import 'package:musify/utilities/flutter_toast.dart';
+import 'package:musify/utilities/formatter.dart';
 import 'package:musify/widgets/artist_bar.dart';
 import 'package:musify/widgets/explore/explore_feed_view.dart';
 import 'package:musify/widgets/glass/glass_sheet_style.dart';
@@ -68,16 +72,44 @@ void reloadSearchHistoryFromStorage() {
       .get('searchHistory', defaultValue: []);
 }
 
+/// Which slice of the search response the results page is showing.
+///
+/// Songs is the default because most searches look for a track. The other
+/// tabs narrow the page to one kind of result instead of making the listener
+/// scroll past every section; All restores the old mixed page.
+enum _SearchTab { all, songs, videos, playlists, artists }
+
+extension _SearchTabLabels on _SearchTab {
+  String get label => switch (this) {
+    _SearchTab.all => 'All',
+    _SearchTab.songs => 'Songs',
+    _SearchTab.videos => 'Videos',
+    _SearchTab.playlists => 'Playlists',
+    _SearchTab.artists => 'Artists',
+  };
+
+  /// Null for All so the empty state keeps its generic wording.
+  String? get scopeLabel => switch (this) {
+    _SearchTab.all => null,
+    _SearchTab.songs => 'songs',
+    _SearchTab.videos => 'videos',
+    _SearchTab.playlists => 'playlists or albums',
+    _SearchTab.artists => 'artists',
+  };
+}
+
 class _SearchPageState extends State<SearchPage> {
   final ValueNotifier<bool> _fetchingSongs = ValueNotifier(false);
   int maxSongsInList = 15;
   String _query = '';
   List<dynamic> _songsSearchResult = [];
+  List<dynamic> _videosSearchResult = [];
   List<Map<String, dynamic>> _artistsSearchResult = [];
   List<dynamic> _albumsSearchResult = [];
   List<dynamic> _playlistsSearchResult = [];
   List<RadioStation> _radioStationsSearchResult = [];
   int _latestSearchRequest = 0;
+  _SearchTab _selectedTab = _SearchTab.songs;
 
   bool get _isExploring => _query.trim().isEmpty;
 
@@ -127,10 +159,12 @@ class _SearchPageState extends State<SearchPage> {
     _latestSearchRequest++;
     _query = '';
     _songsSearchResult = [];
+    _videosSearchResult = [];
     _artistsSearchResult = [];
     _albumsSearchResult = [];
     _playlistsSearchResult = [];
     _radioStationsSearchResult = [];
+    _selectedTab = _SearchTab.songs;
     _fetchingSongs.value = false;
     FocusManager.instance.primaryFocus?.unfocus();
     // The dock owns its own field; ask it to collapse back to the pill.
@@ -152,6 +186,7 @@ class _SearchPageState extends State<SearchPage> {
 
     if (query.isEmpty) {
       _songsSearchResult = [];
+      _videosSearchResult = [];
       _artistsSearchResult = [];
       _albumsSearchResult = [];
       _playlistsSearchResult = [];
@@ -163,6 +198,7 @@ class _SearchPageState extends State<SearchPage> {
     _fetchingSongs.value = true;
 
     _songsSearchResult = [];
+    _videosSearchResult = [];
     _artistsSearchResult = [];
     _albumsSearchResult = [];
     _playlistsSearchResult = [];
@@ -211,6 +247,20 @@ class _SearchPageState extends State<SearchPage> {
         } catch (e, stackTrace) {
           logger.log(
             'Error while searching online songs',
+            error: e,
+            stackTrace: stackTrace,
+          );
+        }
+      }
+
+      Future<void> publishVideos() async {
+        try {
+          final videos = await fetchMusicVideos(query);
+          if (!mounted || requestId != _latestSearchRequest) return;
+          setState(() => _videosSearchResult = videos);
+        } catch (e, stackTrace) {
+          logger.log(
+            'Error while searching online videos',
             error: e,
             stackTrace: stackTrace,
           );
@@ -266,6 +316,7 @@ class _SearchPageState extends State<SearchPage> {
 
       await Future.wait([
         publishSongs(),
+        publishVideos(),
         publishArtists(),
         publishAlbums(),
         publishPlaylists(),
@@ -344,10 +395,15 @@ class _SearchPageState extends State<SearchPage> {
               fetching: _fetchingSongs,
               onBack: _resetToExplore,
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
+            _SearchTabBar(
+              selected: _selectedTab,
+              onSelected: (tab) => setState(() => _selectedTab = tab),
+            ),
+            const SizedBox(height: 12),
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 200),
-              child: _hasResults
+              child: _hasResultsForSelectedTab
                   ? _buildSearchResults(
                       context,
                       Theme.of(context).colorScheme.primary,
@@ -355,6 +411,7 @@ class _SearchPageState extends State<SearchPage> {
                   : _SearchResultsEmpty(
                       query: _query,
                       fetching: _fetchingSongs,
+                      scope: _selectedTab.scopeLabel,
                     ),
             ),
             const MiniPlayerBottomSpace(),
@@ -366,16 +423,43 @@ class _SearchPageState extends State<SearchPage> {
 
   bool get _hasResults =>
       _songsSearchResult.isNotEmpty ||
+      _videosSearchResult.isNotEmpty ||
       _artistsSearchResult.isNotEmpty ||
       _albumsSearchResult.isNotEmpty ||
       _playlistsSearchResult.isNotEmpty ||
       _radioStationsSearchResult.isNotEmpty;
 
+  bool get _hasResultsForSelectedTab {
+    switch (_selectedTab) {
+      case _SearchTab.all:
+        return _hasResults;
+      case _SearchTab.songs:
+        return _songsSearchResult.isNotEmpty;
+      case _SearchTab.videos:
+        return _videosSearchResult.isNotEmpty;
+      case _SearchTab.playlists:
+        return _albumsSearchResult.isNotEmpty ||
+            _playlistsSearchResult.isNotEmpty;
+      case _SearchTab.artists:
+        return _artistsSearchResult.isNotEmpty;
+    }
+  }
+
   Widget _buildSearchResults(BuildContext context, Color primaryColor) {
     final widgets = <Widget>[];
 
+    final showArtists =
+        _selectedTab == _SearchTab.all || _selectedTab == _SearchTab.artists;
+    final showSongs =
+        _selectedTab == _SearchTab.all || _selectedTab == _SearchTab.songs;
+    final showVideos =
+        _selectedTab == _SearchTab.all || _selectedTab == _SearchTab.videos;
+    final showPlaylists =
+        _selectedTab == _SearchTab.all || _selectedTab == _SearchTab.playlists;
+    final showRadio = _selectedTab == _SearchTab.all;
+
     // Artists section
-    if (_artistsSearchResult.isNotEmpty) {
+    if (showArtists && _artistsSearchResult.isNotEmpty) {
       widgets.add(
         SectionTitle(
           context.l10n!.artists,
@@ -409,7 +493,7 @@ class _SearchPageState extends State<SearchPage> {
     }
 
     // Songs section
-    if (_songsSearchResult.isNotEmpty) {
+    if (showSongs && _songsSearchResult.isNotEmpty) {
       widgets.add(
         SectionTitle(
           context.l10n!.songs,
@@ -438,8 +522,33 @@ class _SearchPageState extends State<SearchPage> {
       }
     }
 
+    // Videos section
+    if (showVideos && _videosSearchResult.isNotEmpty) {
+      widgets.add(
+        SectionTitle('Videos', primaryColor, icon: FluentIcons.video_24_filled),
+      );
+
+      final videosCount = _videosSearchResult.length > maxSongsInList
+          ? maxSongsInList
+          : _videosSearchResult.length;
+
+      for (var index = 0; index < videosCount; index++) {
+        final video = _videosSearchResult[index];
+        if (video is! Map) continue;
+        final borderRadius = getItemBorderRadius(index, videosCount);
+        widgets.add(
+          _SearchVideoBar(
+            key: listItemKey('search_video', index, video),
+            video: video,
+            borderRadius: borderRadius,
+            onTap: () => _handleSearchVideoPlay(index),
+          ),
+        );
+      }
+    }
+
     // Albums section
-    if (_albumsSearchResult.isNotEmpty) {
+    if (showPlaylists && _albumsSearchResult.isNotEmpty) {
       widgets.add(
         SectionTitle(
           context.l10n!.albums,
@@ -471,7 +580,7 @@ class _SearchPageState extends State<SearchPage> {
     }
 
     // Playlists section
-    if (_playlistsSearchResult.isNotEmpty) {
+    if (showPlaylists && _playlistsSearchResult.isNotEmpty) {
       widgets.add(
         SectionTitle(
           context.l10n!.playlists,
@@ -506,7 +615,7 @@ class _SearchPageState extends State<SearchPage> {
     }
 
     // Radio Stations section
-    if (_radioStationsSearchResult.isNotEmpty) {
+    if (showRadio && _radioStationsSearchResult.isNotEmpty) {
       widgets.add(
         SectionTitle(
           context.l10n!.radioStations,
@@ -549,7 +658,9 @@ class _SearchPageState extends State<SearchPage> {
 
     return Column(
       key: ValueKey(
-        'results-${_songsSearchResult.length}-${_artistsSearchResult.length}-${_albumsSearchResult.length}-${_playlistsSearchResult.length}',
+        'results-${_selectedTab.name}-${_songsSearchResult.length}-'
+        '${_videosSearchResult.length}-${_artistsSearchResult.length}-'
+        '${_albumsSearchResult.length}-${_playlistsSearchResult.length}',
       ),
       children: widgets,
     );
@@ -557,7 +668,8 @@ class _SearchPageState extends State<SearchPage> {
 
   List<dynamic> _prioritizeStudioTracks(List<dynamic> songs, String query) {
     final lowerQuery = query.toLowerCase();
-    final isSearchingForLive = lowerQuery.contains('live') || lowerQuery.contains('concert');
+    final isSearchingForLive =
+        lowerQuery.contains('live') || lowerQuery.contains('concert');
     if (isSearchingForLive) return songs;
 
     final studioList = <dynamic>[];
@@ -566,7 +678,8 @@ class _SearchPageState extends State<SearchPage> {
     for (final song in songs) {
       if (song is Map) {
         final title = (song['title'] ?? '').toString().toLowerCase();
-        final isLiveOrUnofficial = title.contains('(live') ||
+        final isLiveOrUnofficial =
+            title.contains('(live') ||
             title.contains('[live') ||
             title.contains('live at') ||
             title.contains('live from') ||
@@ -594,8 +707,35 @@ class _SearchPageState extends State<SearchPage> {
     } else {
       // Default: 'search_results'
       final songsList = _songsSearchResult.whereType<Map>().toList();
-      audioHandler.addPlaylistToQueue(songsList, replace: true, startIndex: index);
+      audioHandler.addPlaylistToQueue(
+        songsList,
+        replace: true,
+        startIndex: index,
+      );
     }
+  }
+
+  void _handleSearchVideoPlay(int index) {
+    final videos = _videosSearchResult.whereType<Map>().toList();
+    if (videos.isEmpty) return;
+    final start = index < 0
+        ? 0
+        : index >= videos.length
+        ? videos.length - 1
+        : index;
+    // Videos are ordinary queue entries; the player resolves their audio and
+    // the Android motion layer shows the synced picture for the current track.
+    // Open the player as well: a tapped video should be visible, not just
+    // audible behind the mini player.
+    unawaited(
+      audioHandler.addPlaylistToQueue(videos, replace: true, startIndex: start),
+    );
+    // The root navigator hosts the full player above the tab shell; the tab's
+    // own navigator would tuck it under the dock.
+    Navigator.of(
+      context,
+      rootNavigator: true,
+    ).push(NowPlayingRoute(child: const MornyePlayerScreen()));
   }
 
   Future<void> _showSearchQueueChoiceSheet(
@@ -610,8 +750,7 @@ class _SearchPageState extends State<SearchPage> {
       builder: (sheetContext) {
         final labelColor = glassSheetLabelColor(sheetContext);
         final subtitleColor = glassSheetSubtitleColor(sheetContext);
-        final isDark =
-            GlassTheme.brightnessOf(sheetContext) == Brightness.dark;
+        final isDark = GlassTheme.brightnessOf(sheetContext) == Brightness.dark;
         final rowColor = isDark
             ? CupertinoColors.white.withValues(alpha: 0.09)
             : CupertinoColors.black.withValues(alpha: 0.045);
@@ -704,10 +843,7 @@ class _SearchPageState extends State<SearchPage> {
                 const SizedBox(height: 3),
                 Text(
                   song['artist']?.toString() ?? '',
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: subtitleColor,
-                  ),
+                  style: TextStyle(fontSize: 14, color: subtitleColor),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -718,8 +854,9 @@ class _SearchPageState extends State<SearchPage> {
                   subtitle: 'Keep the whole result list lined up next',
                   onTap: () {
                     Navigator.pop(sheetContext);
-                    final songsList =
-                        _songsSearchResult.whereType<Map>().toList();
+                    final songsList = _songsSearchResult
+                        .whereType<Map>()
+                        .toList();
                     audioHandler.addPlaylistToQueue(
                       songsList,
                       replace: true,
@@ -813,11 +950,215 @@ class _SearchResultsHeader extends StatelessWidget {
   }
 }
 
+/// Horizontally scrolling category chips under the search header.
+///
+/// Songs is preselected so the common case needs no extra tap; All keeps the
+/// old mixed page available without making it the default.
+class _SearchTabBar extends StatelessWidget {
+  const _SearchTabBar({required this.selected, required this.onSelected});
+
+  final _SearchTab selected;
+  final ValueChanged<_SearchTab> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 38,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        itemCount: _SearchTab.values.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final tab = _SearchTab.values[index];
+          final isSelected = tab == selected;
+          return GlassChip(
+            label: tab.label,
+            selected: isSelected,
+            onTap: () => onSelected(tab),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            labelStyle: TextStyle(
+              fontSize: 13,
+              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// A wide 16:9 video row: thumbnail with a duration badge, then title and
+/// channel. Tapping queues the clip so the player's motion layer can show its
+/// picture synced to the audio.
+class _SearchVideoBar extends StatelessWidget {
+  const _SearchVideoBar({
+    required this.video,
+    required this.borderRadius,
+    required this.onTap,
+    super.key,
+  });
+
+  final Map video;
+  final BorderRadius borderRadius;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = CupertinoTheme.of(context).brightness == Brightness.dark;
+    final titleColor = isDark ? CupertinoColors.white : const Color(0xFF1C1C1E);
+    final subColor = isDark
+        ? CupertinoColors.white.withValues(alpha: 0.62)
+        : const Color(0xFF8E8E93);
+    final thumbnail =
+        [video['image'], video['highResImage'], video['lowResImage']]
+            .map((value) => value?.toString() ?? '')
+            .firstWhere((value) => value.isNotEmpty, orElse: () => '');
+    final duration = video['duration'];
+    final title = (video['title'] ?? '').toString().trim();
+    final artist = (video['artist'] ?? video['videoAuthor'] ?? '')
+        .toString()
+        .trim();
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: ClipRRect(
+        borderRadius: borderRadius,
+        child: Material(
+          color: isDark
+              ? CupertinoColors.white.withValues(alpha: 0.07)
+              : CupertinoColors.white.withValues(alpha: 0.72),
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: SizedBox(
+                      width: 132,
+                      child: AspectRatio(
+                        aspectRatio: 16 / 9,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            if (thumbnail.isNotEmpty)
+                              CachedNetworkImage(
+                                imageUrl: thumbnail,
+                                fit: BoxFit.cover,
+                                placeholder: (_, __) =>
+                                    const ColoredBox(color: Color(0xFF1C1C1E)),
+                                errorWidget: (_, __, ___) => const ColoredBox(
+                                  color: Color(0xFF1C1C1E),
+                                  child: Icon(
+                                    FluentIcons.video_24_regular,
+                                    color: CupertinoColors.systemGrey,
+                                    size: 24,
+                                  ),
+                                ),
+                              )
+                            else
+                              const ColoredBox(
+                                color: Color(0xFF1C1C1E),
+                                child: Icon(
+                                  FluentIcons.video_24_regular,
+                                  color: CupertinoColors.systemGrey,
+                                  size: 24,
+                                ),
+                              ),
+                            if (duration is int && duration > 0)
+                              Positioned(
+                                right: 4,
+                                bottom: 4,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: CupertinoColors.black.withValues(
+                                      alpha: 0.72,
+                                    ),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 5,
+                                      vertical: 2,
+                                    ),
+                                    child: Text(
+                                      formatDuration(duration),
+                                      style: const TextStyle(
+                                        color: CupertinoColors.white,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            Center(
+                              child: Icon(
+                                FluentIcons.play_circle_24_filled,
+                                color: CupertinoColors.white.withValues(
+                                  alpha: 0.92,
+                                ),
+                                size: 28,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: titleColor,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            height: 1.2,
+                          ),
+                        ),
+                        if (artist.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            artist,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: subColor, fontSize: 12),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _SearchResultsEmpty extends StatelessWidget {
-  const _SearchResultsEmpty({required this.query, required this.fetching});
+  const _SearchResultsEmpty({
+    required this.query,
+    required this.fetching,
+    this.scope,
+  });
 
   final String query;
   final ValueNotifier<bool> fetching;
+
+  /// The selected category, e.g. "videos"; null for the All tab.
+  final String? scope;
 
   @override
   Widget build(BuildContext context) {
@@ -846,14 +1187,12 @@ class _SearchResultsEmpty extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(24, 70, 24, 20),
           child: Column(
             children: [
-              Icon(
-                FluentIcons.search_24_regular,
-                size: 44,
-                color: subColor,
-              ),
+              Icon(FluentIcons.search_24_regular, size: 44, color: subColor),
               const SizedBox(height: 14),
               Text(
-                'No results for “$query”',
+                scope == null
+                    ? 'No results for “$query”'
+                    : 'No $scope for “$query”',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 18,

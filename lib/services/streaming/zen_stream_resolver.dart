@@ -149,6 +149,9 @@ class ZenStreamResolver {
           '${watch.elapsedMilliseconds}ms: $error',
           name: 'ZenStream',
         );
+        // An id YouTube itself calls unplayable will not become playable on
+        // the next identity; stop paying a timeout per client for it.
+        if (error.toString().toLowerCase().contains('unplayable')) break;
       }
     }
 
