@@ -77,8 +77,7 @@ It brings the speed of a native-feeling Flutter player, the visual polish of rea
 - **Apple Music-style glowing lyrics** with active-line focus.
 - **Word-by-word karaoke tracking** for supported providers.
 - **Tap-to-seek lyrics** and ±250 ms timing adjustment.
-- **Fourteen configurable lyrics providers** with enable/disable and priority ordering.
-- **Encrypted Paxsenix API-key storage** for the three key-gated providers.
+- **Eleven configurable lyrics providers** with enable/disable and priority ordering.
 - **Readable in light mode** — menus, controls and lyrics follow the active theme.
 - **Album-art hero transition** from the mini-player into the full player.
 
@@ -200,7 +199,7 @@ FluentMusic checks GitHub Releases for updates and can show the latest available
 | **Account** | Optional YouTube Music sign-in, sync, local profile, JSON import/export and full backup/restore |
 | **Appearance** | Mornye or Material style, system/light/dark theme, OLED pure black, player style and Glass Lab |
 | **Playback** | Streaming quality, crossfade, gapless playback, equalizer, stream fallbacks, BotGuard tokens and player background |
-| **Lyrics & Sync** | Glowing lyrics, word tracking, provider order, provider toggles and the Paxsenix API key |
+| **Lyrics & Sync** | Glowing lyrics, word tracking, provider order, provider toggles |
 | **FluentMusic Canvas** | Smart cache, clear cache and offline-only mode |
 | **Content & Region** | Language and SponsorBlock integration |
 | **Behaviour & Privacy** | Auto-resume, pause on headphone disconnect and search-history storage |
@@ -210,9 +209,9 @@ FluentMusic checks GitHub Releases for updates and can show the latest available
 
 FluentMusic ships a configurable provider chain. Enable only what you trust, then reorder providers to decide who gets asked first.
 
-**BetterLyrics · BetterLyrics Portato · YouLy+ · Binimum · LRCLIB · KuGou · Megalobiz · SimpMusic · Unison · Paxsenix Apple Music · Paxsenix Spotify · Paxsenix Musixmatch · YouTube Subtitle · YouTube Music**
+**BetterLyrics · BetterLyrics Portato · YouLy+ · Binimum · LRCLIB · KuGou · Megalobiz · SimpMusic · Unison · YouTube Subtitle · YouTube Music**
 
-The Paxsenix providers are optional and require a key. It is stored with platform secure storage and never committed to the repository. Attribution for Unison and the other providers appears under the lyrics and in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+Attribution for Unison and the other providers appears under the lyrics and in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ### Optional cloud sync
 
@@ -312,7 +311,7 @@ It would not exist without these projects and communities:
 
 ### Lyrics and metadata
 
-Thanks to **[BetterLyrics](https://github.com/better-lyrics/better-lyrics)**, **[YouLy+](https://github.com/ibratabian17/YouLyPlus)**, **[Binimum](https://lyrics-api.binimum.org)**, **[LRCLIB](https://lrclib.net)**, **[SimpMusic](https://github.com/maxrave-dev/SimpMusic)**, **[Unison](https://unison.betterlyrics.org)**, **[Paxsenix](https://lyrics.paxsenix.org)**, **[KuGou](https://www.kugou.com)**, **[Megalobiz](https://www.megalobiz.com)** and **YouTube Music** for the lyrics and metadata that make the experience possible.
+Thanks to **[BetterLyrics](https://github.com/better-lyrics/better-lyrics)**, **[YouLy+](https://github.com/ibratabian17/YouLyPlus)**, **[Binimum](https://lyrics-api.binimum.org)**, **[LRCLIB](https://lrclib.net)**, **[SimpMusic](https://github.com/maxrave-dev/SimpMusic)**, **[Unison](https://unison.betterlyrics.org)**, **[KuGou](https://www.kugou.com)**, **[Megalobiz](https://www.megalobiz.com)** and **YouTube Music** for the lyrics and metadata that make the experience possible.
 
 Lyrics remain the property of their authors and rights holders. FluentMusic only displays them for personal playback and does not redistribute lyric files.
 

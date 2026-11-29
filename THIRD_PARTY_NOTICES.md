@@ -43,7 +43,7 @@ BitChord's GPL-3.0 notice therefore covers those three files. The provider
 request/response handling in `lib/services/lyrics/bit_chord_providers.dart` is
 also a Dart port of the ArchiveTune lyrics modules maintained at
 <https://github.com/rukamori/lyrics> (GPL-3.0), including BetterLyrics,
-YouLy+, SimpMusic, KuGou, Megalobiz, Paxsenix, YouTube Music and YouTube
+YouLy+, SimpMusic, KuGou, Megalobiz, YouTube Music and YouTube
 Subtitle integrations. FluentMusic's manager, settings and UI glue are its own.
 
 ## Gyawun Music

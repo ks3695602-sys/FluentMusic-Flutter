@@ -9,7 +9,6 @@
 
 ### Lyrics
 - Added configurable BitChord/ArchiveTune lyrics providers with provider enable/disable and priority ordering.
-- Added encrypted Paxsenix API-key storage and settings.
 - Preserved attribution notices for Unison and GPL-3.0 provider ports.
 
 ## 1.5.3+17 - UI recovery, account shelves and a calmer player

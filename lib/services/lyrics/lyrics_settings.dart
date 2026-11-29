@@ -16,7 +16,6 @@
  */
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 /// Every lyrics source FluentMusic can ask, in BitChord's registry order.
@@ -71,24 +70,6 @@ enum LyricsProvider {
     'Crowdsourced, video-id exact lyrics with submitter credit',
     enabledByDefault: true,
   ),
-  paxsenixAppleMusic(
-    'paxsenix_apple_music',
-    'Paxsenix · Apple Music',
-    'Apple Music lyrics; requires a Paxsenix API key',
-    requiresApiKey: true,
-  ),
-  paxsenixSpotify(
-    'paxsenix_spotify',
-    'Paxsenix · Spotify',
-    'Spotify lyrics; requires a Paxsenix API key',
-    requiresApiKey: true,
-  ),
-  paxsenixMusixmatch(
-    'paxsenix_musixmatch',
-    'Paxsenix · Musixmatch',
-    'Musixmatch lyrics; requires a Paxsenix API key',
-    requiresApiKey: true,
-  ),
   youtubeSubtitle(
     'youtube_subtitle',
     'YouTube Subtitle',
@@ -106,14 +87,12 @@ enum LyricsProvider {
     this.displayName,
     this.description, {
     this.enabledByDefault = false,
-    this.requiresApiKey = false,
   });
 
   final String storageValue;
   final String displayName;
   final String description;
   final bool enabledByDefault;
-  final bool requiresApiKey;
 
   static LyricsProvider? fromStorage(Object? value) {
     if (value is! String) return null;
@@ -125,9 +104,6 @@ enum LyricsProvider {
 }
 
 const _orderKey = 'lyricsProviderOrder';
-const _paxsenixKeyKey = 'paxsenixApiKey';
-const _secureStorage = FlutterSecureStorage();
-String _securePaxsenixKey = '';
 String _enabledKey(LyricsProvider provider) =>
     'lyricsProviderEnabled_${provider.storageValue}';
 
@@ -168,34 +144,6 @@ Set<LyricsProvider> _loadEnabled() {
   return Set.unmodifiable(enabled);
 }
 
-String _loadPaxsenixKey() {
-  final raw = _settingsBox?.get(_paxsenixKeyKey);
-  return raw is String ? raw.trim() : _securePaxsenixKey;
-}
-
-/// Load the user-supplied token from encrypted platform storage after startup.
-Future<void> initializeLyricsSettings() async {
-  try {
-    _securePaxsenixKey =
-        (await _secureStorage.read(key: _paxsenixKeyKey))?.trim() ?? '';
-    final legacyValue = _settingsBox?.get(_paxsenixKeyKey);
-    if (_securePaxsenixKey.isEmpty && legacyValue is String) {
-      // Migrate older installs from the plain Hive settings box.
-      _securePaxsenixKey = legacyValue.trim();
-      await _secureStorage.write(
-        key: _paxsenixKeyKey,
-        value: _securePaxsenixKey,
-      );
-      await _settingsBox?.delete(_paxsenixKeyKey);
-    }
-    if (paxsenixApiKey.value != _securePaxsenixKey) {
-      paxsenixApiKey.value = _securePaxsenixKey;
-    }
-  } catch (_) {
-    // Keep the in-memory Hive value if the platform has no secure storage.
-  }
-}
-
 /// Display/priority order for the lyrics settings screen and the fetch chain.
 final ValueNotifier<List<LyricsProvider>> lyricsProviderOrder = ValueNotifier(
   _loadOrder(),
@@ -205,9 +153,6 @@ final ValueNotifier<List<LyricsProvider>> lyricsProviderOrder = ValueNotifier(
 final ValueNotifier<Set<LyricsProvider>> lyricsEnabledProviders = ValueNotifier(
   _loadEnabled(),
 );
-
-/// Paxsenix bearer token. Empty means the three Paxsenix providers are skipped.
-final ValueNotifier<String> paxsenixApiKey = ValueNotifier(_loadPaxsenixKey());
 
 /// Providers in the configured order, with disabled entries removed.
 List<LyricsProvider> enabledLyricsProviders() {
@@ -247,13 +192,6 @@ void moveLyricsProvider(LyricsProvider provider, int delta) {
       .ignore();
 }
 
-void setPaxsenixApiKey(String key) {
-  final trimmed = key.trim();
-  paxsenixApiKey.value = trimmed;
-  _securePaxsenixKey = trimmed;
-  _secureStorage.write(key: _paxsenixKeyKey, value: trimmed).ignore();
-}
-
 /// Cache-key component: a settings change must not return the previous
 /// provider's saved result.
 String lyricsProviderConfigSignature() {
@@ -264,5 +202,5 @@ String lyricsProviderConfigSignature() {
             '${provider.storageValue}:${enabled.contains(provider) ? 1 : 0}',
       )
       .join(',');
-  return '$order|key:${paxsenixApiKey.value}';
+  return order;
 }

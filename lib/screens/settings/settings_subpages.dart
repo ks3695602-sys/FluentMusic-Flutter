@@ -1393,23 +1393,6 @@ class LyricsSettingsPage extends StatelessWidget {
                       ),
                     ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Paxsenix API key',
-                      style: TextStyle(
-                        color: titleColor,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    _PaxsenixKeyField(isDark: isDark),
-                  ],
-                ),
-              ),
             ],
           ),
           const MiniPlayerBottomSpace(),
@@ -1417,42 +1400,6 @@ class LyricsSettingsPage extends StatelessWidget {
       ),
     );
   }
-}
-
-class _PaxsenixKeyField extends StatefulWidget {
-  const _PaxsenixKeyField({required this.isDark});
-
-  final bool isDark;
-
-  @override
-  State<_PaxsenixKeyField> createState() => _PaxsenixKeyFieldState();
-}
-
-class _PaxsenixKeyFieldState extends State<_PaxsenixKeyField> {
-  late final TextEditingController _controller = TextEditingController(
-    text: paxsenixApiKey.value,
-  );
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => CupertinoTextField(
-    controller: _controller,
-    placeholder: 'Optional — enables three Paxsenix providers',
-    obscureText: true,
-    autocorrect: false,
-    enableSuggestions: false,
-    onChanged: setPaxsenixApiKey,
-    decoration: BoxDecoration(
-      color: widget.isDark ? const Color(0x22FFFFFF) : const Color(0x11000000),
-      borderRadius: BorderRadius.circular(12),
-    ),
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-  );
 }
 
 // ---------------------------------------------------------------------------

@@ -132,9 +132,6 @@ class LyricsManager {
     for (final provider in providers) {
       final remaining = deadline.difference(DateTime.now());
       if (remaining <= Duration.zero) break;
-      if (provider.requiresApiKey && paxsenixApiKey.value.trim().isEmpty) {
-        continue;
-      }
       final providerBudget = remaining < _timeout ? remaining : _timeout;
       try {
         final lyrics = await _fetchFromProvider(
@@ -208,27 +205,6 @@ class LyricsManager {
         return fetchSimpMusic(track, client: _client);
       case LyricsProvider.unison:
         return _fetchFromUnison(track);
-      case LyricsProvider.paxsenixAppleMusic:
-        return fetchPaxsenix(
-          track,
-          PaxsenixKind.appleMusic,
-          apiKey: paxsenixApiKey.value,
-          client: _client,
-        );
-      case LyricsProvider.paxsenixSpotify:
-        return fetchPaxsenix(
-          track,
-          PaxsenixKind.spotify,
-          apiKey: paxsenixApiKey.value,
-          client: _client,
-        );
-      case LyricsProvider.paxsenixMusixmatch:
-        return fetchPaxsenix(
-          track,
-          PaxsenixKind.musixmatch,
-          apiKey: paxsenixApiKey.value,
-          client: _client,
-        );
       case LyricsProvider.youtubeSubtitle:
         return _fetchYouTubeSubtitle(track);
       case LyricsProvider.youtubeMusic:
