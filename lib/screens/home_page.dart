@@ -404,7 +404,13 @@ class _HomePageState extends State<HomePage> {
                     separatorBuilder: (_, __) => const SizedBox(width: 12),
                     itemBuilder: (context, index) => SizedBox(
                       width: width,
-                      child: _topPickCard(picks[index], index, data, width),
+                      child: _topPickCard(
+                        picks[index],
+                        index,
+                        data,
+                        width,
+                        Theme.of(context).colorScheme,
+                      ),
                     ),
                   ),
                 ),
@@ -424,6 +430,7 @@ class _HomePageState extends State<HomePage> {
     int index,
     List<dynamic> songs,
     double width,
+    ColorScheme colorScheme,
   ) {
     final title = song['title']?.toString() ?? '';
     final artist = song['artist']?.toString() ?? '';
@@ -462,8 +469,8 @@ class _HomePageState extends State<HomePage> {
                       colors: [
                         Colors.transparent,
                         Colors.transparent,
-                        Colors.black.withValues(alpha: 0.18),
-                        Colors.black.withValues(alpha: 0.88),
+                        colorScheme.shadow.withValues(alpha: 0.18),
+                        colorScheme.shadow.withValues(alpha: 0.88),
                       ],
                       stops: const [0.0, 0.42, 0.62, 1],
                     ),
@@ -482,7 +489,7 @@ class _HomePageState extends State<HomePage> {
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: Colors.white.withValues(alpha: 0.72),
+                          color: colorScheme.onSurface.withValues(alpha: 0.72),
                           letterSpacing: 0.3,
                         ),
                       ),
@@ -491,10 +498,10 @@ class _HomePageState extends State<HomePage> {
                         title,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w700,
-                          color: Colors.white,
+                          color: colorScheme.onSurface,
                           letterSpacing: -0.3,
                           height: 1.15,
                         ),
@@ -508,7 +515,7 @@ class _HomePageState extends State<HomePage> {
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w500,
-                            color: Colors.white.withValues(alpha: 0.7),
+                            color: colorScheme.onSurface.withValues(alpha: 0.7),
                           ),
                         ),
                       ],
@@ -717,7 +724,9 @@ class _HomePageState extends State<HomePage> {
                                       bottom: 6,
                                       child: DecoratedBox(
                                         decoration: BoxDecoration(
-                                          color: CupertinoColors.black
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .shadow
                                               .withValues(alpha: 0.72),
                                           borderRadius: BorderRadius.circular(
                                             5,
@@ -730,8 +739,10 @@ class _HomePageState extends State<HomePage> {
                                           ),
                                           child: Text(
                                             formatDuration(duration),
-                                            style: const TextStyle(
-                                              color: CupertinoColors.white,
+                                            style: TextStyle(
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurface,
                                               fontSize: 11,
                                               fontWeight: FontWeight.w600,
                                             ),
@@ -742,9 +753,10 @@ class _HomePageState extends State<HomePage> {
                                   Center(
                                     child: Icon(
                                       FluentIcons.play_circle_24_filled,
-                                      color: CupertinoColors.white.withValues(
-                                        alpha: 0.92,
-                                      ),
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface
+                                          .withValues(alpha: 0.92),
                                       size: 34,
                                     ),
                                   ),

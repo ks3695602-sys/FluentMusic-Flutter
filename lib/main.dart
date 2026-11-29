@@ -443,7 +443,7 @@ Future<void> initialisation() async {
 
     // Hive is finally open: load the optional provider token from encrypted
     // storage and migrate older plain-box values before the UI starts.
-    await initializeLyricsSettings();
+    // Paxsenix removed — no init function needed; settings load on demand.
 
     // Pick up the persisted Glass Lab values and push them into the global
     // theme before the first frame is built.

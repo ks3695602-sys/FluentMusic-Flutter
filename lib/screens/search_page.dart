@@ -1150,9 +1150,10 @@ class _SearchVideoBar extends StatelessWidget {
                                 bottom: 4,
                                 child: DecoratedBox(
                                   decoration: BoxDecoration(
-                                    color: CupertinoColors.black.withValues(
-                                      alpha: 0.72,
-                                    ),
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .shadow
+                                        .withValues(alpha: 0.72),
                                     borderRadius: BorderRadius.circular(4),
                                   ),
                                   child: Padding(
@@ -1162,8 +1163,10 @@ class _SearchVideoBar extends StatelessWidget {
                                     ),
                                     child: Text(
                                       formatDuration(duration),
-                                      style: const TextStyle(
-                                        color: CupertinoColors.white,
+                                      style: TextStyle(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurface,
                                         fontSize: 10,
                                         fontWeight: FontWeight.w600,
                                       ),
@@ -1174,9 +1177,10 @@ class _SearchVideoBar extends StatelessWidget {
                             Center(
                               child: Icon(
                                 FluentIcons.play_circle_24_filled,
-                                color: CupertinoColors.white.withValues(
-                                  alpha: 0.92,
-                                ),
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurface
+                                    .withValues(alpha: 0.92),
                                 size: 28,
                               ),
                             ),
