@@ -57,6 +57,7 @@ import 'package:musify/widgets/playlist_artwork.dart';
 import 'package:musify/widgets/playlist_cube.dart';
 import 'package:musify/widgets/recommended_songs_section.dart';
 import 'package:musify/widgets/section_header.dart';
+import 'package:musify/widgets/song_glass_menu.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -68,7 +69,6 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   late final Future<List> _suggestedPlaylistsFuture;
   late final Future<List> _musicVideosFuture;
-  bool _showMore = false;
   late Future<List> _recommendedSongsFuture;
 
   @override
@@ -179,24 +179,20 @@ class _HomePageState extends State<HomePage> {
                 },
               ),
             ),
-            // Top Picks carousel is the primary, artwork-led Home entry point.
+            // Every Home shelf is permanent; there is no More/Less toggle.
             SliverToBoxAdapter(child: _buildQuickPicksSection()),
-            SliverToBoxAdapter(child: _buildMusicVideosSection()),
             SliverToBoxAdapter(child: _buildRecentlyPlayedSection()),
-            SliverToBoxAdapter(child: _buildMoreToggle()),
-            if (_showMore) ...[
-              // Retain the original hero actions and every discovery section.
-              const SliverToBoxAdapter(child: HomeHero()),
-              const SliverToBoxAdapter(child: HomeYtMusicShelves()),
-              SliverToBoxAdapter(child: _buildSuggestedPlaylists()),
-              SliverToBoxAdapter(
-                child: _buildSuggestedPlaylists(showOnlyLiked: true),
-              ),
-              SliverToBoxAdapter(child: _buildRecommendedSongsSection()),
-              SliverToBoxAdapter(child: _buildArtistsSection()),
-              SliverToBoxAdapter(child: _buildCurrentMonthRecapSection()),
-              SliverToBoxAdapter(child: _buildGenresSection()),
-            ],
+            SliverToBoxAdapter(child: _buildMusicVideosSection()),
+            const SliverToBoxAdapter(child: HomeHero()),
+            const SliverToBoxAdapter(child: HomeYtMusicShelves()),
+            SliverToBoxAdapter(child: _buildSuggestedPlaylists()),
+            SliverToBoxAdapter(
+              child: _buildSuggestedPlaylists(showOnlyLiked: true),
+            ),
+            SliverToBoxAdapter(child: _buildRecommendedSongsSection()),
+            SliverToBoxAdapter(child: _buildArtistsSection()),
+            SliverToBoxAdapter(child: _buildCurrentMonthRecapSection()),
+            SliverToBoxAdapter(child: _buildGenresSection()),
             // Keeps the last row comfortably above the glass dock.
             const SliverMiniPlayerBottomSpace(),
           ],
@@ -440,89 +436,96 @@ class _HomePageState extends State<HomePage> {
     return Semantics(
       button: true,
       label: label,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _playQuickPick(songs, index),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: SizedBox(
-            width: width,
-            height: width * 4 / 3,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                FittedBox(
-                  fit: BoxFit.cover,
-                  clipBehavior: Clip.hardEdge,
-                  child: PlaylistArtwork(
-                    playlistArtwork: artwork?.toString(),
-                    playlistTitle: title,
-                    size: width * 4 / 3,
-                    cubeIcon: CupertinoIcons.music_note,
-                  ),
-                ),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.transparent,
-                        Colors.transparent,
-                        colorScheme.shadow.withValues(alpha: 0.18),
-                        colorScheme.shadow.withValues(alpha: 0.88),
-                      ],
-                      stops: const [0.0, 0.42, 0.62, 1],
+      child: SongGlassMenu(
+        song: song,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _playQuickPick(songs, index),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: SizedBox(
+              width: width,
+              height: width * 4 / 3,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.cover,
+                    clipBehavior: Clip.hardEdge,
+                    child: PlaylistArtwork(
+                      playlistArtwork: artwork?.toString(),
+                      playlistTitle: title,
+                      size: width * 4 / 3,
+                      cubeIcon: CupertinoIcons.music_note,
                     ),
                   ),
-                ),
-                Positioned(
-                  left: 14,
-                  right: 14,
-                  bottom: 12,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Made for you',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: colorScheme.onSurface.withValues(alpha: 0.72),
-                          letterSpacing: 0.3,
-                        ),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.transparent,
+                          Colors.transparent,
+                          colorScheme.shadow.withValues(alpha: 0.18),
+                          colorScheme.shadow.withValues(alpha: 0.88),
+                        ],
+                        stops: const [0.0, 0.42, 0.62, 1],
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                          color: colorScheme.onSurface,
-                          letterSpacing: -0.3,
-                          height: 1.15,
-                        ),
-                      ),
-                      if (artist.isNotEmpty) ...[
-                        const SizedBox(height: 3),
+                    ),
+                  ),
+                  Positioned(
+                    left: 14,
+                    right: 14,
+                    bottom: 12,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          artist,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          'Made for you',
                           style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
-                            color: colorScheme.onSurface.withValues(alpha: 0.7),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: colorScheme.onSurface.withValues(
+                              alpha: 0.72,
+                            ),
+                            letterSpacing: 0.3,
                           ),
                         ),
+                        const SizedBox(height: 4),
+                        Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: colorScheme.onSurface,
+                            letterSpacing: -0.3,
+                            height: 1.15,
+                          ),
+                        ),
+                        if (artist.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            artist,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w500,
+                              color: colorScheme.onSurface.withValues(
+                                alpha: 0.7,
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -546,73 +549,56 @@ class _HomePageState extends State<HomePage> {
     return Semantics(
       button: true,
       label: artist.isEmpty ? title : '$title, $artist',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => audioHandler.playPlaylistSong(
-          playlist: {
-            'title': context.l10n?.recentlyPlayed ?? 'Recently Played',
-            'list': recents,
-          },
-          songIndex: index,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: PlaylistArtwork(
-                playlistArtwork: image?.toString(),
-                playlistTitle: title,
-                size: coverSize,
-                cubeIcon: CupertinoIcons.music_note,
+      child: SongGlassMenu(
+        song: song,
+        isRecentSong: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => audioHandler.playPlaylistSong(
+            playlist: {
+              'title': context.l10n?.recentlyPlayed ?? 'Recently Played',
+              'list': recents,
+            },
+            songIndex: index,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: PlaylistArtwork(
+                  playlistArtwork: image?.toString(),
+                  playlistTitle: title,
+                  size: coverSize,
+                  cubeIcon: CupertinoIcons.music_note,
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: titleColor,
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                letterSpacing: -0.2,
+              const SizedBox(height: 8),
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: titleColor,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -0.2,
+                ),
               ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              artist,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: subtitleColor,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w400,
+              const SizedBox(height: 2),
+              Text(
+                artist,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: subtitleColor,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w400,
+                ),
               ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMoreToggle() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final inset = _homeInset(context);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(inset, 8, inset, 12),
-      child: TextButton.icon(
-        onPressed: () => setState(() => _showMore = !_showMore),
-        icon: Icon(
-          _showMore ? CupertinoIcons.chevron_up : CupertinoIcons.ellipsis,
-        ),
-        label: Text(_showMore ? 'Less' : 'More'),
-        style: TextButton.styleFrom(
-          foregroundColor: isDark
-              ? CupertinoColors.white
-              : const Color(0xFF1C1C1E),
-          alignment: Alignment.centerLeft,
+            ],
+          ),
         ),
       ),
     );
@@ -680,112 +666,120 @@ class _HomePageState extends State<HomePage> {
                   final duration = video['duration'];
                   return SizedBox(
                     width: width,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => _playMusicVideos(videos, index),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(16),
-                            child: SizedBox(
-                              width: width,
-                              height: width * 9 / 16,
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  if (thumbnail.isNotEmpty)
-                                    CachedNetworkImage(
-                                      imageUrl: thumbnail,
-                                      fit: BoxFit.cover,
-                                      placeholder: (_, __) => const ColoredBox(
+                    child: SongGlassMenu(
+                      song: video,
+                      showLike: false,
+                      showOffline: false,
+                      showConvertToVideo: false,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _playMusicVideos(videos, index),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(16),
+                              child: SizedBox(
+                                width: width,
+                                height: width * 9 / 16,
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    if (thumbnail.isNotEmpty)
+                                      CachedNetworkImage(
+                                        imageUrl: thumbnail,
+                                        fit: BoxFit.cover,
+                                        placeholder: (_, __) =>
+                                            const ColoredBox(
+                                              color: Color(0xFF1C1C1E),
+                                            ),
+                                        errorWidget: (_, __, ___) =>
+                                            const ColoredBox(
+                                              color: Color(0xFF1C1C1E),
+                                              child: Icon(
+                                                FluentIcons.video_24_regular,
+                                                color:
+                                                    CupertinoColors.systemGrey,
+                                              ),
+                                            ),
+                                      )
+                                    else
+                                      const ColoredBox(
                                         color: Color(0xFF1C1C1E),
+                                        child: Icon(
+                                          FluentIcons.video_24_regular,
+                                          color: CupertinoColors.systemGrey,
+                                        ),
                                       ),
-                                      errorWidget: (_, __, ___) =>
-                                          const ColoredBox(
-                                            color: Color(0xFF1C1C1E),
-                                            child: Icon(
-                                              FluentIcons.video_24_regular,
-                                              color: CupertinoColors.systemGrey,
+                                    if (duration is int && duration > 0)
+                                      Positioned(
+                                        right: 6,
+                                        bottom: 6,
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .shadow
+                                                .withValues(alpha: 0.72),
+                                            borderRadius: BorderRadius.circular(
+                                              5,
                                             ),
                                           ),
-                                    )
-                                  else
-                                    const ColoredBox(
-                                      color: Color(0xFF1C1C1E),
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                            child: Text(
+                                              formatDuration(duration),
+                                              style: TextStyle(
+                                                color: Theme.of(context)
+                                                    .colorScheme
+                                                    .onSurface,
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    Center(
                                       child: Icon(
-                                        FluentIcons.video_24_regular,
-                                        color: CupertinoColors.systemGrey,
+                                        FluentIcons.play_circle_24_filled,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurface
+                                            .withValues(alpha: 0.92),
+                                        size: 34,
                                       ),
                                     ),
-                                  if (duration is int && duration > 0)
-                                    Positioned(
-                                      right: 6,
-                                      bottom: 6,
-                                      child: DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .shadow
-                                              .withValues(alpha: 0.72),
-                                          borderRadius: BorderRadius.circular(
-                                            5,
-                                          ),
-                                        ),
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 2,
-                                          ),
-                                          child: Text(
-                                            formatDuration(duration),
-                                            style: TextStyle(
-                                              color: Theme.of(context)
-                                                  .colorScheme
-                                                  .onSurface,
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  Center(
-                                    child: Icon(
-                                      FluentIcons.play_circle_24_filled,
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurface
-                                          .withValues(alpha: 0.92),
-                                      size: 34,
-                                    ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              height: 1.2,
-                              color: titleColor,
-                            ),
-                          ),
-                          if (artist.isNotEmpty) ...[
-                            const SizedBox(height: 2),
+                            const SizedBox(height: 8),
                             Text(
-                              artist,
-                              maxLines: 1,
+                              title,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 12, color: subColor),
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                height: 1.2,
+                                color: titleColor,
+                              ),
                             ),
+                            if (artist.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                artist,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 12, color: subColor),
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
                   );

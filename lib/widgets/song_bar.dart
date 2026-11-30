@@ -19,357 +19,25 @@
  *     please visit: https://github.com/gokadzev/Musify
  */
 
-import 'dart:async';
 import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
-import 'package:flutter/foundation.dart';
-import 'package:go_router/go_router.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
-import 'package:musify/mornye_player/routes/now_playing_route.dart';
-import 'package:musify/mornye_player/screens/mornye_player_screen.dart';
 import 'package:musify/services/common_services.dart';
-import 'package:musify/services/playlist_download_service.dart';
 import 'package:musify/services/playlists_manager.dart';
-import 'package:musify/services/router_service.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/flutter_toast.dart';
 import 'package:musify/utilities/formatter.dart';
-import 'package:musify/utilities/playlist_dialogs.dart';
-import 'package:musify/widgets/glass/glass_toast.dart';
+import 'package:musify/widgets/glass/glass_sheet_style.dart';
 import 'package:musify/widgets/no_artwork_cube.dart';
-import 'package:musify/widgets/overflow_menu_button.dart';
-import 'package:musify/widgets/popup_menu_item.dart';
 import 'package:musify/widgets/rename_song_dialog.dart';
-
-List<PopupMenuEntry<String>> _buildSongMenuItems({
-  required BuildContext context,
-  required ColorScheme colorScheme,
-  required ValueListenable<bool> songLikeStatus,
-  required ValueListenable<bool> songOfflineStatus,
-  required ValueNotifier<bool> songDownloadStatus,
-  required bool showQueueActions,
-  bool isRecentSong = false,
-  bool canRename = false,
-  bool canRemove = false,
-  bool showGoToArtist = false,
-}) {
-  final l10n = context.l10n!;
-  final playNextText = l10n.playNext;
-  final addToQueueText = l10n.addToQueue;
-  final removeFromLikedSongsText = l10n.removeFromLikedSongs;
-  final addToLikedSongsText = l10n.addToLikedSongs;
-  final removeFromPlaylistText = l10n.removeFromPlaylist;
-  final addToPlaylistText = l10n.addToPlaylist;
-  final removeFromRecentlyPlayedText = l10n.removeFromRecentlyPlayed;
-  final removeOfflineText = l10n.removeOffline;
-  final makeOfflineText = l10n.makeOffline;
-  final renameSongText = l10n.renameSong;
-
-  return [
-    if (showQueueActions)
-      buildPopupMenuItem<String>(
-        value: 'play_next',
-        icon: FluentIcons.receipt_play_24_regular,
-        label: playNextText,
-        colorScheme: colorScheme,
-      ),
-    if (showGoToArtist)
-      buildPopupMenuItem<String>(
-        value: 'go_to_artist',
-        icon: FluentIcons.person_24_regular,
-        label: l10n.goToArtist,
-        colorScheme: colorScheme,
-      ),
-    if (showQueueActions)
-      buildPopupMenuItem<String>(
-        value: 'add_to_queue',
-        icon: FluentIcons.text_bullet_list_add_24_regular,
-        label: addToQueueText,
-        colorScheme: colorScheme,
-      ),
-    if (!offlineMode.value)
-      PopupMenuItem<String>(
-        value: 'like',
-        child: ValueListenableBuilder<bool>(
-          valueListenable: songLikeStatus,
-          builder: (_, value, __) {
-            return Row(
-              children: [
-                Icon(
-                  _SongBarState.likeStatusToIconMapper[value],
-                  color: colorScheme.primary,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  value ? removeFromLikedSongsText : addToLikedSongsText,
-                  style: TextStyle(color: colorScheme.onSurface),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
-    if (canRename)
-      buildPopupMenuItem<String>(
-        value: 'rename',
-        icon: FluentIcons.edit_24_regular,
-        label: renameSongText,
-        colorScheme: colorScheme,
-      ),
-    if (canRemove)
-      buildPopupMenuItem<String>(
-        value: 'remove',
-        icon: FluentIcons.delete_24_regular,
-        label: removeFromPlaylistText,
-        colorScheme: colorScheme,
-      ),
-    if (!offlineMode.value)
-      buildPopupMenuItem<String>(
-        value: 'add_to_playlist',
-        icon: FluentIcons.album_add_24_regular,
-        label: addToPlaylistText,
-        colorScheme: colorScheme,
-      ),
-    if (isRecentSong)
-      buildPopupMenuItem<String>(
-        value: 'remove_from_recents',
-        icon: FluentIcons.delete_24_regular,
-        label: removeFromRecentlyPlayedText,
-        colorScheme: colorScheme,
-      ),
-    if (!offlineMode.value || songOfflineStatus.value)
-      PopupMenuItem<String>(
-        value: 'offline',
-        child: ValueListenableBuilder<bool>(
-          valueListenable: songOfflineStatus,
-          builder: (_, value, __) {
-            return Row(
-              children: [
-                Icon(
-                  value
-                      ? FluentIcons.cloud_dismiss_24_regular
-                      : FluentIcons.cloud_arrow_down_24_regular,
-                  color: colorScheme.primary,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  value ? removeOfflineText : makeOfflineText,
-                  style: TextStyle(color: colorScheme.onSurface),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
-    // Convert to Video - only show for online songs with valid metadata
-    if (!offlineMode.value)
-      buildPopupMenuItem<String>(
-        value: 'convert_to_video',
-        icon: FluentIcons.video_24_regular,
-        label: 'Convert to Video',
-        colorScheme: colorScheme,
-      ),
-  ];
-}
-
-Future<void> _handleSongMenuAction({
-  required BuildContext context,
-  required String value,
-  required dynamic song,
-  required String ytid,
-  required ValueNotifier<bool> songLikeStatus,
-  required ValueNotifier<bool> songOfflineStatus,
-  required ValueNotifier<bool> songDownloadStatus,
-  VoidCallback? onRemove,
-  FutureOr<void> Function()? onRename,
-}) async {
-  switch (value) {
-    case 'play_next':
-      await audioHandler.playNext(song);
-      showToast(
-        context,
-        context.l10n!.songAdded,
-        duration: const Duration(seconds: 1),
-      );
-      break;
-    case 'go_to_artist':
-      final artistName = song is Map
-          ? (song['artist']?.toString().trim() ?? '')
-          : '';
-      if (artistName.isEmpty) return;
-      unawaited(
-        context.push(
-          '${NavigationManager.searchPath}/artist/${Uri.encodeComponent(artistName)}',
-          extra: {'title': artistName, 'ytid': artistName},
-        ),
-      );
-      break;
-    case 'add_to_queue':
-      await audioHandler.addToQueue(song);
-      showToast(
-        context,
-        context.l10n!.songAdded,
-        duration: const Duration(seconds: 1),
-      );
-      break;
-    case 'like':
-      final newValue = !songLikeStatus.value;
-      songLikeStatus.value = newValue;
-      showGlassToast(
-        context,
-        newValue
-            ? context.l10n!.addedToLikedSongs
-            : context.l10n!.removedFromLikedSongs,
-        icon: newValue
-            ? FluentIcons.heart_24_filled
-            : FluentIcons.heart_24_regular,
-      );
-      try {
-        await updateSongLikeStatus(ytid, newValue, songData: song);
-      } catch (e) {
-        logger.log('Error updating song like status', error: e);
-        songLikeStatus.value = !newValue;
-      }
-      break;
-    case 'remove':
-      onRemove?.call();
-      break;
-    case 'rename':
-      await onRename?.call();
-      break;
-    case 'add_to_playlist':
-      showAddToPlaylistDialog(context, song: song);
-      break;
-    case 'remove_from_recents':
-      try {
-        await removeFromRecentlyPlayed(ytid);
-      } catch (e) {
-        logger.log('Error removing from recently played', error: e);
-      }
-      break;
-    case 'offline':
-      await _toggleSongOfflineStatus(
-        context,
-        song,
-        ytid,
-        songOfflineStatus,
-        songDownloadStatus,
-      );
-      break;
-    case 'convert_to_video':
-      await _convertSongToVideo(context, song, ytid);
-      break;
-  }
-}
-
-Future<void> _convertSongToVideo(
-  BuildContext context,
-  dynamic song,
-  String ytid,
-) async {
-  final title = song is Map ? song['title']?.toString() ?? '' : '';
-  final artist = song is Map ? song['artist']?.toString() ?? '' : '';
-  final duration = song is Map ? song['duration'] as int? : null;
-
-  if (title.isEmpty || artist.isEmpty) {
-    if (context.mounted) {
-      showGlassToast(
-        context,
-        'Cannot find video: missing song info',
-        icon: CupertinoIcons.exclamationmark_triangle,
-      );
-    }
-    return;
-  }
-
-  showGlassToast(
-    context,
-    'Searching for music video...',
-    icon: CupertinoIcons.search,
-  );
-
-  try {
-    final video = await findMatchingVideo(
-      title: title,
-      artist: artist,
-      durationSeconds: duration,
-      excludeVideoId: ytid,
-    );
-
-    if (video == null) {
-      if (context.mounted) {
-        showGlassToast(
-          context,
-          'No matching music video found',
-          icon: CupertinoIcons.exclamationmark_triangle,
-        );
-      }
-      return;
-    }
-
-    if (!context.mounted) return;
-
-    unawaited(
-      audioHandler.addPlaylistToQueue([video], replace: true, startIndex: 0),
-    );
-    Navigator.of(context, rootNavigator: true).push(
-      NowPlayingRoute(child: const MornyePlayerScreen()),
-    );
-  } catch (e) {
-    if (context.mounted) {
-      showGlassToast(
-        context,
-        'Failed to convert to video',
-        icon: CupertinoIcons.exclamationmark_triangle,
-      );
-    }
-  }
-}
-
-Future<void> _toggleSongOfflineStatus(
-  BuildContext context,
-  dynamic song,
-  String ytid,
-  ValueNotifier<bool> songOfflineStatus,
-  ValueNotifier<bool> songDownloadStatus,
-) async {
-  final originalValue = songOfflineStatus.value;
-
-  try {
-    final bool success;
-    if (originalValue) {
-      success = await OfflinePlaylistService().removeSongFromOfflineAndResync(
-        ytid,
-      );
-      if (success && context.mounted) {
-        showToast(context, context.l10n!.songRemovedFromOffline);
-      }
-    } else {
-      songDownloadStatus.value = true;
-      success = await makeSongOffline(song);
-      if (success && context.mounted) {
-        showToast(context, context.l10n!.songAddedToOffline);
-      }
-      songDownloadStatus.value = false;
-    }
-
-    if (!success) {
-      songOfflineStatus.value = originalValue;
-    }
-  } catch (e) {
-    songDownloadStatus.value = false;
-    songOfflineStatus.value = originalValue;
-    logger.log('Error toggling offline status', error: e);
-    if (context.mounted) {
-      showToast(context, context.l10n!.error);
-    }
-  }
-}
+import 'package:musify/widgets/song_glass_menu.dart';
 
 class SongBar extends StatefulWidget {
   const SongBar(
@@ -421,11 +89,6 @@ class SongBar extends StatefulWidget {
 }
 
 class _SongBarState extends State<SongBar> {
-  static const likeStatusToIconMapper = {
-    true: FluentIcons.heart_off_24_regular,
-    false: FluentIcons.heart_24_regular,
-  };
-
   late final ValueNotifier<bool> _songLikeStatus;
   late final ValueNotifier<bool> _songOfflineStatus;
   late final ValueNotifier<bool> _songDownloadStatus;
@@ -514,7 +177,7 @@ class _SongBarState extends State<SongBar> {
         ? _listeningCountLabel()
         : widget.playCount;
 
-    return Container(
+    return DecoratedBox(
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(
@@ -527,78 +190,117 @@ class _SongBarState extends State<SongBar> {
         color: widget.backgroundColor ?? Colors.transparent,
         borderRadius: widget.borderRadius,
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
-        onTap: _handleSongTap,
-        child: Padding(
-          padding:
-              widget.barPadding ??
-              const EdgeInsetsDirectional.symmetric(
-                vertical: 10,
-                horizontal: 12,
-              ),
-          child: Row(
-            children: [
-              if (widget.rank != null) ...[
-                SizedBox(
-                  width: 28,
-                  child: Text(
-                    '${widget.rank}',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: colorScheme.primary,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
+        child: SongGlassMenu(
+          song: widget.song,
+          isRecentSong: widget.isRecentSong == true,
+          canRename: widget.isFromLikedSongs || widget.playlistId != null,
+          canRemove: widget.onRemove != null,
+          showQueueActions: widget.showQueueActions,
+          showGoToArtist: !offlineMode.value && _songArtist.isNotEmpty,
+          onRemove: widget.onRemove,
+          onRename: () => _handleRenameSong(context),
+          child: InkWell(
+            onTap: _handleSongTap,
+            child: Padding(
+              padding:
+                  widget.barPadding ??
+                  const EdgeInsetsDirectional.symmetric(
+                    vertical: 10,
+                    horizontal: 12,
+                  ),
+              child: Row(
+                children: [
+                  if (widget.rank != null) ...[
+                    SizedBox(
+                      width: 28,
+                      child: Text(
+                        '${widget.rank}',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: colorScheme.primary,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+
+                  _buildAlbumArt(colorScheme),
+                  const SizedBox(width: 14),
+
+                  Expanded(
+                    child: _SongInfo(
+                      title: _songTitle,
+                      artist: _songArtist,
+                      plays: plays,
+                      colorScheme: colorScheme,
                     ),
                   ),
-                ),
-                const SizedBox(width: 10),
-              ],
 
-              _buildAlbumArt(colorScheme),
-              const SizedBox(width: 14),
-
-              Expanded(
-                child: _SongInfo(
-                  title: _songTitle,
-                  artist: _songArtist,
-                  plays: plays,
-                  colorScheme: colorScheme,
-                ),
+                  if (widget.onAdd != null)
+                    IconButton(
+                      padding: EdgeInsets.zero,
+                      icon: Icon(
+                        FluentIcons.add_circle_24_regular,
+                        color: colorScheme.primary,
+                      ),
+                      tooltip: context.l10n!.addToPlaylist,
+                      onPressed: widget.onAdd,
+                    )
+                  else
+                    ListenableBuilder(
+                      listenable: Listenable.merge([
+                        _songLikeStatus,
+                        _songOfflineStatus,
+                      ]),
+                      builder: (context, _) => GlassMenu(
+                        menuWidth: 268,
+                        menuPadding: const EdgeInsets.all(8),
+                        itemBorderRadius: 18,
+                        maxStackHeight:
+                            MediaQuery.sizeOf(context).height * 0.62,
+                        settings: glassSheetSettings(context),
+                        menuSemanticLabel: 'Song options',
+                        triggerBuilder: (menuContext, toggle) => IconButton(
+                          padding: EdgeInsets.zero,
+                          tooltip: MaterialLocalizations.of(menuContext)
+                              .moreButtonTooltip,
+                          color: colorScheme.onSurfaceVariant,
+                          iconSize: 24,
+                          icon: const Icon(
+                            FluentIcons.more_vertical_24_regular,
+                          ),
+                          onPressed: toggle,
+                        ),
+                        items: buildSongGlassMenuItems(
+                          context: context,
+                          song: widget.song,
+                          ytid: _ytid,
+                          songLikeStatus: _songLikeStatus,
+                          songOfflineStatus: _songOfflineStatus,
+                          songDownloadStatus: _songDownloadStatus,
+                          showQueueActions: widget.showQueueActions,
+                          isRecentSong: widget.isRecentSong == true,
+                          canRename:
+                              widget.isFromLikedSongs ||
+                              widget.playlistId != null,
+                          canRemove: widget.onRemove != null,
+                          showGoToArtist:
+                              !offlineMode.value && _songArtist.isNotEmpty,
+                          onRemove: widget.onRemove,
+                          onRename: () => _handleRenameSong(context),
+                        ),
+                      ),
+                    ),
+                ],
               ),
-
-              if (widget.onAdd != null)
-                IconButton(
-                  padding: EdgeInsets.zero,
-                  icon: Icon(
-                    FluentIcons.add_circle_24_regular,
-                    color: colorScheme.primary,
-                  ),
-                  tooltip: context.l10n!.addToPlaylist,
-                  onPressed: widget.onAdd,
-                )
-              else
-                OverflowMenuButton<String>(
-                  onSelected: (value) => _handleSongMenuAction(
-                    context: context,
-                    value: value,
-                    song: widget.song,
-                    ytid: _ytid,
-                    songLikeStatus: _songLikeStatus,
-                    songOfflineStatus: _songOfflineStatus,
-                    songDownloadStatus: _songDownloadStatus,
-                    onRemove: widget.onRemove,
-                    onRename: () => _handleRenameSong(context),
-                  ),
-                  itemBuilder: (context) =>
-                      _buildMenuItems(context, colorScheme),
-                ),
-            ],
+            ),
           ),
         ),
       ),
-    ),
-  );
-}
+    );
+  }
 
   String? _listeningCountLabel() {
     final count = widget.song['listeningCount'];
@@ -728,26 +430,6 @@ class _SongBarState extends State<SongBar> {
         showToast(context, context.l10n!.error);
       }
     }
-  }
-
-  List<PopupMenuEntry<String>> _buildMenuItems(
-    BuildContext context,
-    ColorScheme colorScheme,
-  ) {
-    final canRename = widget.isFromLikedSongs || widget.playlistId != null;
-
-    return _buildSongMenuItems(
-      context: context,
-      colorScheme: colorScheme,
-      songLikeStatus: _songLikeStatus,
-      songOfflineStatus: _songOfflineStatus,
-      songDownloadStatus: _songDownloadStatus,
-      showQueueActions: widget.showQueueActions,
-      isRecentSong: widget.isRecentSong == true,
-      canRename: canRename,
-      canRemove: widget.onRemove != null,
-      showGoToArtist: !offlineMode.value && _songArtist.isNotEmpty,
-    );
   }
 }
 

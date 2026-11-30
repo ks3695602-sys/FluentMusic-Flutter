@@ -23,11 +23,11 @@ import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'package:flutter/cupertino.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:musify/constants/app_constants.dart';
 import 'package:musify/database/radio_stations.db.dart';
 import 'package:musify/extensions/l10n.dart';
@@ -47,12 +47,12 @@ import 'package:musify/utilities/formatter.dart';
 import 'package:musify/widgets/artist_bar.dart';
 import 'package:musify/widgets/explore/explore_feed_view.dart';
 import 'package:musify/widgets/glass/glass_sheet_style.dart';
-import 'package:musify/widgets/glass/glass_toast.dart';
 import 'package:musify/widgets/mini_player_bottom_space.dart';
 import 'package:musify/widgets/playlist_bar.dart';
 import 'package:musify/widgets/radio_station_card.dart';
 import 'package:musify/widgets/section_title.dart';
 import 'package:musify/widgets/song_bar.dart';
+import 'package:musify/widgets/song_glass_menu.dart';
 
 /// Explore owns the search branch. With no query it shows the discovery feed;
 /// a query from the dock's inline search replaces it with results.
@@ -112,6 +112,18 @@ class _SearchPageState extends State<SearchPage> {
   int _latestSearchRequest = 0;
   _SearchTab _selectedTab = _SearchTab.songs;
 
+  // The Videos tab owns its own query and results so searching YouTube clips
+  // never replaces the music search behind the other tabs.
+  final TextEditingController _videoSearchController = TextEditingController();
+  final FocusNode _videoSearchFocusNode = FocusNode();
+  final ValueNotifier<bool> _fetchingVideos = ValueNotifier(false);
+  List<dynamic> _youtubeVideoResults = [];
+  String _videoTabQuery = '';
+  bool _videoSearchPerformed = false;
+
+  List<dynamic> get _visibleVideoResults =>
+      _videoSearchPerformed ? _youtubeVideoResults : _videosSearchResult;
+
   bool get _isExploring => _query.trim().isEmpty;
 
   @override
@@ -167,6 +179,7 @@ class _SearchPageState extends State<SearchPage> {
     _radioStationsSearchResult = [];
     _selectedTab = _SearchTab.songs;
     _fetchingSongs.value = false;
+    _clearVideoSearchResults();
     FocusManager.instance.primaryFocus?.unfocus();
     // The dock owns its own field; ask it to collapse back to the pill.
     InlineSearchBridge.requestCollapse();
@@ -178,6 +191,9 @@ class _SearchPageState extends State<SearchPage> {
     InlineSearchBridge.request.removeListener(_handleInlineSearch);
     InlineSearchBridge.clearRequest.removeListener(_handleInlineClear);
     _fetchingSongs.dispose();
+    _fetchingVideos.dispose();
+    _videoSearchController.dispose();
+    _videoSearchFocusNode.dispose();
     super.dispose();
   }
 
@@ -193,10 +209,12 @@ class _SearchPageState extends State<SearchPage> {
       _playlistsSearchResult = [];
       _radioStationsSearchResult = [];
       _fetchingSongs.value = false;
+      _clearVideoSearchResults();
       if (mounted) setState(() {});
       return;
     }
     _fetchingSongs.value = true;
+    _clearVideoSearchResults();
 
     _songsSearchResult = [];
     _videosSearchResult = [];
@@ -401,6 +419,28 @@ class _SearchPageState extends State<SearchPage> {
               selected: _selectedTab,
               onSelected: (tab) => setState(() => _selectedTab = tab),
             ),
+            if (_selectedTab == _SearchTab.videos) ...[
+              const SizedBox(height: 12),
+              _buildVideoSearchField(context),
+              if (_videoSearchPerformed) ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: GlassChip(
+                    label: 'Show related videos',
+                    onTap: _clearVideoSearch,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                    labelStyle: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ],
             const SizedBox(height: 12),
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 200),
@@ -410,8 +450,16 @@ class _SearchPageState extends State<SearchPage> {
                       Theme.of(context).colorScheme.primary,
                     )
                   : _SearchResultsEmpty(
-                      query: _query,
-                      fetching: _fetchingSongs,
+                      query:
+                          _selectedTab == _SearchTab.videos &&
+                              _videoSearchPerformed
+                          ? _videoTabQuery
+                          : _query,
+                      fetching:
+                          _selectedTab == _SearchTab.videos &&
+                              _videoSearchPerformed
+                          ? _fetchingVideos
+                          : _fetchingSongs,
                       scope: _selectedTab.scopeLabel,
                     ),
             ),
@@ -437,13 +485,100 @@ class _SearchPageState extends State<SearchPage> {
       case _SearchTab.songs:
         return _songsSearchResult.isNotEmpty;
       case _SearchTab.videos:
-        return _videosSearchResult.isNotEmpty;
+        return _visibleVideoResults.isNotEmpty;
       case _SearchTab.playlists:
         return _albumsSearchResult.isNotEmpty ||
             _playlistsSearchResult.isNotEmpty;
       case _SearchTab.artists:
         return _artistsSearchResult.isNotEmpty;
     }
+  }
+
+  Widget _buildVideoSearchField(BuildContext context) {
+    final isDark = CupertinoTheme.of(context).brightness == Brightness.dark;
+    final textColor = isDark ? CupertinoColors.white : const Color(0xFF1C1C1E);
+    final hintColor = isDark
+        ? CupertinoColors.white.withValues(alpha: 0.55)
+        : const Color(0xFF8E8E93);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GlassSearchBar(
+          controller: _videoSearchController,
+          focusNode: _videoSearchFocusNode,
+          placeholder: 'Search YouTube videos',
+          onSubmitted: _submitVideoSearch,
+          useOwnLayer: true,
+          searchIconColor: hintColor,
+          clearIconColor: hintColor,
+          textStyle: TextStyle(color: textColor, fontSize: 15),
+          placeholderStyle: TextStyle(color: hintColor, fontSize: 15),
+        ),
+        ValueListenableBuilder<bool>(
+          valueListenable: _fetchingVideos,
+          builder: (context, loading, _) => AnimatedSize(
+            duration: const Duration(milliseconds: 160),
+            child: loading
+                ? const Padding(
+                    padding: EdgeInsets.only(top: 10),
+                    child: Center(
+                      child: CupertinoTheme(
+                        data: CupertinoThemeData(brightness: Brightness.dark),
+                        child: CupertinoActivityIndicator(radius: 9),
+                      ),
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _submitVideoSearch(String rawQuery) async {
+    final query = rawQuery.trim();
+    if (query.isEmpty) {
+      _clearVideoSearch();
+      return;
+    }
+
+    setState(() {
+      _videoTabQuery = query;
+      _videoSearchPerformed = true;
+      _youtubeVideoResults = [];
+    });
+    _fetchingVideos.value = true;
+
+    try {
+      final results = await searchYouTubeVideos(query);
+      if (!mounted || _videoTabQuery != query) return;
+      setState(() => _youtubeVideoResults = results);
+    } catch (e, stackTrace) {
+      logger.log(
+        'Error searching YouTube videos',
+        error: e,
+        stackTrace: stackTrace,
+      );
+    } finally {
+      if (mounted && _videoTabQuery == query) {
+        _fetchingVideos.value = false;
+      }
+    }
+  }
+
+  void _clearVideoSearchResults() {
+    _videoTabQuery = '';
+    _videoSearchPerformed = false;
+    _youtubeVideoResults = [];
+    _fetchingVideos.value = false;
+    _videoSearchController.clear();
+  }
+
+  void _clearVideoSearch() {
+    _videoSearchFocusNode.unfocus();
+    if (!mounted) return;
+    setState(_clearVideoSearchResults);
   }
 
   Widget _buildSearchResults(BuildContext context, Color primaryColor) {
@@ -458,6 +593,9 @@ class _SearchPageState extends State<SearchPage> {
     final showPlaylists =
         _selectedTab == _SearchTab.all || _selectedTab == _SearchTab.playlists;
     final showRadio = _selectedTab == _SearchTab.all;
+    final videoResults = _selectedTab == _SearchTab.videos
+        ? _visibleVideoResults
+        : _videosSearchResult;
 
     // Artists section
     if (showArtists && _artistsSearchResult.isNotEmpty) {
@@ -524,17 +662,23 @@ class _SearchPageState extends State<SearchPage> {
     }
 
     // Videos section
-    if (showVideos && _videosSearchResult.isNotEmpty) {
+    if (showVideos && videoResults.isNotEmpty) {
       widgets.add(
-        SectionTitle('Videos', primaryColor, icon: FluentIcons.video_24_filled),
+        SectionTitle(
+          _selectedTab == _SearchTab.videos && _videoSearchPerformed
+              ? 'YouTube Videos'
+              : 'Videos',
+          primaryColor,
+          icon: FluentIcons.video_24_filled,
+        ),
       );
 
-      final videosCount = _videosSearchResult.length > maxSongsInList
+      final videosCount = videoResults.length > maxSongsInList
           ? maxSongsInList
-          : _videosSearchResult.length;
+          : videoResults.length;
 
       for (var index = 0; index < videosCount; index++) {
-        final video = _videosSearchResult[index];
+        final video = videoResults[index];
         if (video is! Map) continue;
         final borderRadius = getItemBorderRadius(index, videosCount);
         widgets.add(
@@ -542,7 +686,7 @@ class _SearchPageState extends State<SearchPage> {
             key: listItemKey('search_video', index, video),
             video: video,
             borderRadius: borderRadius,
-            onTap: () => _handleSearchVideoPlay(index),
+            onTap: () => _handleSearchVideoPlay(videoResults, index),
           ),
         );
       }
@@ -716,8 +860,8 @@ class _SearchPageState extends State<SearchPage> {
     }
   }
 
-  void _handleSearchVideoPlay(int index) {
-    final videos = _videosSearchResult.whereType<Map>().toList();
+  void _handleSearchVideoPlay(List<dynamic> source, int index) {
+    final videos = source.whereType<Map>().toList();
     if (videos.isEmpty) return;
     final start = index < 0
         ? 0
@@ -882,7 +1026,11 @@ class _SearchPageState extends State<SearchPage> {
                   subtitle: 'Find and play the official music video',
                   onTap: () {
                     Navigator.pop(sheetContext);
-                    _convertSongToVideo(sheetContext, song);
+                    convertSongToVideo(
+                      sheetContext,
+                      song,
+                      song['ytid']?.toString() ?? '',
+                    );
                   },
                 ),
               ],
@@ -891,72 +1039,6 @@ class _SearchPageState extends State<SearchPage> {
         );
       },
     );
-  }
-
-  Future<void> _convertSongToVideo(
-    BuildContext context,
-    Map song,
-  ) async {
-    final title = song['title']?.toString() ?? '';
-    final artist = song['artist']?.toString() ?? '';
-    final duration = song['duration'] as int?;
-    final currentVideoId = song['ytid']?.toString();
-
-    if (title.isEmpty || artist.isEmpty) {
-      if (mounted) {
-        showGlassToast(
-          context,
-          'Cannot find video: missing song info',
-          icon: CupertinoIcons.exclamationmark_triangle,
-        );
-      }
-      return;
-    }
-
-    // Show loading indicator
-    showGlassToast(
-      context,
-      'Searching for music video...',
-      icon: CupertinoIcons.search,
-    );
-
-    try {
-      final video = await findMatchingVideo(
-        title: title,
-        artist: artist,
-        durationSeconds: duration,
-        excludeVideoId: currentVideoId,
-      );
-
-      if (video == null) {
-        if (mounted) {
-          showGlassToast(
-            context,
-            'No matching music video found',
-            icon: CupertinoIcons.exclamationmark_triangle,
-          );
-        }
-        return;
-      }
-
-      if (!mounted) return;
-
-      // Queue the video and open the player
-      unawaited(
-        audioHandler.addPlaylistToQueue([video], replace: true, startIndex: 0),
-      );
-      Navigator.of(context, rootNavigator: true).push(
-        NowPlayingRoute(child: const MornyePlayerScreen()),
-      );
-    } catch (e) {
-      if (mounted) {
-        showGlassToast(
-          context,
-          'Failed to convert to video',
-          icon: CupertinoIcons.exclamationmark_triangle,
-        );
-      }
-    }
   }
 }
 
@@ -1150,9 +1232,7 @@ class _SearchVideoBar extends StatelessWidget {
                                 bottom: 4,
                                 child: DecoratedBox(
                                   decoration: BoxDecoration(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .shadow
+                                    color: Theme.of(context).colorScheme.shadow
                                         .withValues(alpha: 0.72),
                                     borderRadius: BorderRadius.circular(4),
                                   ),
@@ -1177,9 +1257,7 @@ class _SearchVideoBar extends StatelessWidget {
                             Center(
                               child: Icon(
                                 FluentIcons.play_circle_24_filled,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurface
+                                color: Theme.of(context).colorScheme.onSurface
                                     .withValues(alpha: 0.92),
                                 size: 28,
                               ),

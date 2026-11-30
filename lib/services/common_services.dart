@@ -268,6 +268,32 @@ Future<List> fetchMusicVideos(String searchQuery) async {
   }
 }
 
+/// Searches YouTube itself for videos, independent of any music query.
+///
+/// Used by the Search page's Videos tab, where the listener explicitly asks
+/// for clips rather than songs. The filter is set explicitly so a future
+/// change to the client's default cannot silently turn this into an audio
+/// search.
+Future<List> searchYouTubeVideos(String searchQuery) async {
+  try {
+    final results = await ytClient.search.search(
+      searchQuery,
+      // Explicit, even though the client currently defaults to video: this
+      // tab must never silently become an audio search.
+      // ignore: avoid_redundant_argument_values
+      filter: TypeFilters.video,
+    );
+    return results.map((video) => returnSongLayout(0, video)).toList();
+  } catch (e, stackTrace) {
+    logger.log(
+      'Error in searchYouTubeVideos',
+      error: e,
+      stackTrace: stackTrace,
+    );
+    return [];
+  }
+}
+
 /// Searches for a music video that matches the given song metadata.
 ///
 /// Returns the best matching video, or null if no suitable match is found.
@@ -309,18 +335,23 @@ Future<Map<String, dynamic>?> findMatchingVideo({
       if (videoTitle.contains(searchArtist) ||
           videoAuthor.contains(searchArtist)) {
         score += 25;
-      } else if (searchArtist.split(' ').any(
-        (word) => videoTitle.contains(word) || videoAuthor.contains(word),
-      )) {
+      } else if (searchArtist
+          .split(' ')
+          .any(
+            (word) => videoTitle.contains(word) || videoAuthor.contains(word),
+          )) {
         score += 10;
       }
 
       // Duration match (within 10 seconds)
       if (durationSeconds != null && video.duration != null) {
         final diff = (video.duration!.inSeconds - durationSeconds).abs();
-        if (diff <= 5) score += 20;
-        else if (diff <= 10) score += 10;
-        else if (diff <= 30) score += 5;
+        if (diff <= 5)
+          score += 20;
+        else if (diff <= 10)
+          score += 10;
+        else if (diff <= 30)
+          score += 5;
       }
 
       // Official channel indicators
@@ -343,10 +374,7 @@ Future<Map<String, dynamic>?> findMatchingVideo({
       }
 
       if (score > 20) {
-        candidates.add({
-          'video': video,
-          'score': score,
-        });
+        candidates.add({'video': video, 'score': score});
       }
     }
 
@@ -359,7 +387,11 @@ Future<Map<String, dynamic>?> findMatchingVideo({
     final video = best['video'] as Video;
     return returnSongLayout(0, video);
   } catch (e, stackTrace) {
-    logger.log('Error finding matching video', error: e, stackTrace: stackTrace);
+    logger.log(
+      'Error finding matching video',
+      error: e,
+      stackTrace: stackTrace,
+    );
     return null;
   }
 }
@@ -1220,7 +1252,7 @@ int _lyricsRequestCounter = 0;
 /// Plain-text version of [result] as shown for unsynced lyrics.
 String formatPlainLyrics(Lyrics result) {
   final cleanText = result.text
-      .replaceAll(RegExp(r'<[^>]+>'), '')
+      .replaceAll(RegExp('<[^>]+>'), '')
       .replaceAll(RegExp(r'\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\]'), '')
       .trim();
   final attribution = result.credit ?? '© ${result.source}';

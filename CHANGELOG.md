@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.5.7+21 - Glass menus, permanent Home shelves and YouTube video search
+
+### Menus
+- Replaced the Material overflow menu on song rows with the same liquid-glass platter used by the player.
+- Long-pressing Top Picks, Recently Played and Music Videos cards opens the matching glass song menu without changing how a tap plays them.
+- Added Convert to Video to the player's glass menu and kept it available directly from song rows.
+
+### Home
+- Removed the More/Less toggle; every Home shelf is now permanent.
+- Ordered Home as Top Picks, Recently Played, Music Videos, hero, YouTube Music shelves, playlists, recommendations, artists, month recap and genres.
+
+### Search
+- The Videos tab now has its own glass search field for finding YouTube videos, independent of the current music query.
+- Song rows in Search expose Convert to Video through the shared glass menu.
+
 ## 1.5.4+18 - Player backgrounds, Zen Music and configurable lyrics
 
 ### Player and streaming

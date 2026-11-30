@@ -28,7 +28,10 @@ import 'package:musify/mornye_player/widgets/player_metadata_title.dart';
 import 'package:musify/mornye_player/widgets/player_playback_controls.dart';
 import 'package:musify/mornye_player/widgets/player_track_swipe.dart';
 import 'package:musify/mornye_player/widgets/player_volume_control.dart';
+import 'package:musify/services/settings_manager.dart';
+import 'package:musify/utilities/mediaitem.dart';
 import 'package:musify/widgets/glass/glass_sheet_style.dart';
+import 'package:musify/widgets/song_glass_menu.dart';
 
 const _mornyeContentInset = mornyeLyricsContentInset;
 const _mornyeHeaderButtonSize = 48.0;
@@ -408,7 +411,12 @@ class MornyePlayerLayout extends ConsumerWidget {
               controlsHeldOpen: lyricsOptionsOpen,
               onPageChanged: onPageChanged,
               artwork: stage(artworkOnly: true),
-              header: _trackHeader(context, colorScheme, ref: ref, compact: true),
+              header: _trackHeader(
+                context,
+                colorScheme,
+                ref: ref,
+                compact: true,
+              ),
               lyrics: lyricsBuilder(true),
               lyricsOptions: showLyrics ? lyricsOptions : null,
               queue: MornyePlayerQueue(colorScheme: colorScheme),
@@ -583,9 +591,8 @@ class MornyePlayerLayout extends ConsumerWidget {
                   dimension: _mornyeHeaderButtonSize,
                   child: DarkGlassMenuTheme(
                     child: GlassMenu(
-                      semanticLabel: MaterialLocalizations.of(
-                        buttonContext,
-                      ).moreButtonTooltip,
+                      semanticLabel: MaterialLocalizations.of(buttonContext)
+                          .moreButtonTooltip,
                       // The trigger stays a plain control on the player
                       // surface; only the open menu is glass.
                       menuWidth: 268,
@@ -598,9 +605,8 @@ class MornyePlayerLayout extends ConsumerWidget {
                         brightness: Brightness.dark,
                       ),
                       triggerBuilder: (menuContext, toggle) => IconButton(
-                        tooltip: MaterialLocalizations.of(
-                          menuContext,
-                        ).moreButtonTooltip,
+                        tooltip: MaterialLocalizations.of(menuContext)
+                            .moreButtonTooltip,
                         color: colorScheme.onSurface,
                         iconSize: actionSize,
                         icon: const Icon(CupertinoIcons.ellipsis),
@@ -611,10 +617,7 @@ class MornyePlayerLayout extends ConsumerWidget {
                           title: context.l10n.audioInfoTitle,
                           icon: const Icon(CupertinoIcons.info_circle),
                           onTap: () => unawaited(
-                            showAudioInfoSheet(
-                              context,
-                              metadata: metadata,
-                            ),
+                            showAudioInfoSheet(context, metadata: metadata),
                           ),
                         ),
                         GlassMenuItem(
@@ -624,9 +627,8 @@ class MornyePlayerLayout extends ConsumerWidget {
                             settings,
                           ),
                           icon: const Icon(CupertinoIcons.speedometer),
-                          onTap: () => unawaited(
-                            showPlaybackTempoSheet(context),
-                          ),
+                          onTap: () =>
+                              unawaited(showPlaybackTempoSheet(context)),
                         ),
                         GlassMenuItem(
                           title: context.l10n.nowPlayingVolume,
@@ -634,10 +636,23 @@ class MornyePlayerLayout extends ConsumerWidget {
                           isSelected: settings.playerShowVolume,
                           onTap: () => ref
                               .read(settingsProvider.notifier)
-                              .setPlayerShowVolume(
-                                !settings.playerShowVolume,
-                              ),
+                              .setPlayerShowVolume(!settings.playerShowVolume),
                         ),
+                        if (!offlineMode.value) ...[
+                          const GlassMenuDivider(),
+                          GlassMenuItem(
+                            title: 'Convert to Video',
+                            icon: const Icon(CupertinoIcons.play_rectangle),
+                            onTap: () => unawaited(
+                              convertSongToVideo(
+                                context,
+                                mediaItemToMap(mediaItem),
+                                mediaItem.extras?['ytid']?.toString() ?? '',
+                                openPlayer: false,
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
