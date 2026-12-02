@@ -56,8 +56,10 @@ class _PlaybackTimeBuilderState extends State<PlaybackTimeBuilder>
     return value;
   }
 
-  Duration _enginePosition() =>
-      _clamp(widget.playback?.position ?? widget.position);
+  /// The freshest engine position. `widget.position` now comes from the live
+  /// position stream; [PlaybackState.updatePosition] only changes when an
+  /// event is published, so it is the fallback, not the preference.
+  Duration _enginePosition() => _clamp(widget.position);
 
   /// The position to display right now: preview, engine, or local interpolation.
   Duration _effectivePosition() {

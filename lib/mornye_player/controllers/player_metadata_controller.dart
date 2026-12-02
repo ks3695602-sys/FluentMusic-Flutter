@@ -225,6 +225,8 @@ class PlayerMetadataController extends ChangeNotifier {
     duration: item.duration,
     album: item.extras?['album']?.toString(),
     videoId: item.extras?['ytid']?.toString(),
+    rawTitle: item.extras?['rawTitle']?.toString(),
+    rawArtist: item.extras?['rawArtist']?.toString(),
   );
 
   ParsedLyrics _toParsedLyrics(fm.Lyrics lyrics) {

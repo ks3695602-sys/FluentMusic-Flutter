@@ -67,20 +67,18 @@ class FluentPageHeaderDelegate extends SliverPersistentHeaderDelegate {
   final double expandedTitleSize;
   final double horizontalInset;
 
-  /// A faint surface wash that fades in behind the bar as it collapses. Pages
-  /// whose scroll view already has horizontal padding can turn this off so
-  /// the tint never exposes side strips.
+  /// A soft scrim that deepens behind the bar as it collapses. Pages whose
+  /// scroll view already has horizontal padding can turn this off so the tint
+  /// never exposes side strips; the blur itself stays on.
   final bool showBarTint;
 
   static const double _minExtent = 60;
-  static const double _actionSize = 44;
-  static const double _pillHeight = 36;
+  static const double _actionSize = 40;
+  static const double _actionGap = 8;
+  static const double _pillHeight = 34;
 
   Color get _titleColor =>
       isDark ? CupertinoColors.white : const Color(0xFF1C1C1E);
-
-  Color get _surface =>
-      isDark ? const Color(0xFF000000) : const Color(0xFFF7F7FA);
 
   @override
   double get maxExtent => expandedExtent;
@@ -101,94 +99,100 @@ class FluentPageHeaderDelegate extends SliverPersistentHeaderDelegate {
     final subtitle = this.subtitle;
 
     final actionsRow = _buildActions(context);
+    final actionsWidth = actions.isEmpty
+        ? 0.0
+        : actions.length * _actionSize + (actions.length - 1) * _actionGap;
+    final trailingInset =
+        horizontalInset + (actionsWidth > 0 ? actionsWidth + 12 : 0);
     final actionsBottom = ui.lerpDouble(
       14,
       (_minExtent - _actionSize) / 2,
       eased,
     )!;
+    final scrimAlpha = (showBarTint ? 0.26 : 0.0) * eased;
+    final scrimColor = isDark
+        ? const Color(0xFF000000)
+        : const Color(0xFFF2F2F7);
 
-    final content = ColoredBox(
-      color: showBarTint
-          ? _surface.withValues(alpha: 0.82 * eased)
-          : const Color(0x00000000),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          if (subtitle == null)
-            Positioned(
-              left: horizontalInset,
-              right: horizontalInset + _actionSize + 12,
-              bottom: 18,
-              child: Opacity(
-                opacity: titleOpacity,
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: _titleColor,
-                    fontSize: expandedTitleSize,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.8,
-                    height: 1.05,
-                  ),
-                ),
-              ),
-            )
-          else
-            Positioned(
-              left: horizontalInset,
-              right: horizontalInset + _actionSize + 12,
-              bottom: 16,
-              child: Opacity(
-                opacity: titleOpacity,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: _titleColor,
-                        fontSize: expandedTitleSize,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.8,
-                        height: 1.05,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: isDark
-                            ? CupertinoColors.white.withValues(alpha: 0.62)
-                            : const Color(0xFF636366),
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        letterSpacing: -0.1,
-                      ),
-                    ),
-                  ],
+    final content = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        if (subtitle == null)
+          Positioned(
+            left: horizontalInset,
+            right: trailingInset,
+            bottom: 18,
+            child: Opacity(
+              opacity: titleOpacity,
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: _titleColor,
+                  fontSize: expandedTitleSize,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.8,
+                  height: 1.05,
                 ),
               ),
             ),
-          // Collapsed centre pill. It is purely informational, so interaction
-          // is suppressed while the glass still gives it the iOS 26 material.
+          )
+        else
           Positioned(
-            left: horizontalInset + _actionSize + 12,
-            right: horizontalInset + _actionSize + 12,
-            bottom: (_minExtent - _pillHeight) / 2,
-            child: IgnorePointer(
-              child: Opacity(
-                opacity: pillOpacity,
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 260),
-                    child: IntrinsicWidth(
+            left: horizontalInset,
+            right: trailingInset,
+            bottom: 16,
+            child: Opacity(
+              opacity: titleOpacity,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: _titleColor,
+                      fontSize: expandedTitleSize,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.8,
+                      height: 1.05,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: isDark
+                          ? CupertinoColors.white.withValues(alpha: 0.62)
+                          : const Color(0xFF636366),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: -0.1,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        // Collapsed centre pill. It is purely informational, so interaction
+        // is suppressed while the glass still gives it the iOS 26 material.
+        Positioned(
+          left: horizontalInset,
+          right: trailingInset,
+          bottom: (_minExtent - _pillHeight) / 2,
+          child: IgnorePointer(
+            child: ExcludeSemantics(
+              child: ExcludeFocus(
+                child: Opacity(
+                  opacity: pillOpacity,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 280),
                       child: _GlassTitlePill(title: title, isDark: isDark),
                     ),
                   ),
@@ -196,25 +200,40 @@ class FluentPageHeaderDelegate extends SliverPersistentHeaderDelegate {
               ),
             ),
           ),
-          Positioned(
-            right: horizontalInset,
-            bottom: actionsBottom,
-            child: actionsRow,
-          ),
-        ],
-      ),
+        ),
+        Positioned(
+          right: horizontalInset,
+          bottom: actionsBottom,
+          child: actionsRow,
+        ),
+      ],
     );
 
-    if (t <= 0.01) return content;
-
-    // The tint alone can look flat over bright artwork; a light blur only
-    // exists while the header is actually collapsing, so the resting page pays
-    // no backdrop-filter cost.
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 14 * eased, sigmaY: 14 * eased),
-        child: content,
-      ),
+    // The bar never paints a flat slab: a progressive blur is always on (it
+    // is what frosts the status bar over artwork) and a soft gradient scrim
+    // only deepens as the header collapses.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        const ProgressiveBlur(falloff: 1.1),
+        IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  scrimColor.withValues(alpha: scrimAlpha),
+                  scrimColor.withValues(alpha: scrimAlpha * 0.45),
+                  scrimColor.withValues(alpha: 0),
+                ],
+                stops: const [0, 0.55, 1],
+              ),
+            ),
+          ),
+        ),
+        content,
+      ],
     );
   }
 
@@ -228,12 +247,13 @@ class FluentPageHeaderDelegate extends SliverPersistentHeaderDelegate {
           mainAxisSize: MainAxisSize.min,
           children: [
             for (var i = 0; i < actions.length; i++) ...[
-              if (i > 0) const SizedBox(width: 8),
+              if (i > 0) const SizedBox(width: _actionGap),
               GlassIconButton(
                 icon: actions[i].icon,
                 onPressed: actions[i].onPressed,
                 semanticLabel: actions[i].semanticLabel,
-                iconSize: 21,
+                size: _actionSize,
+                iconSize: 20,
                 useOwnLayer: true,
                 quality: quality,
               ),
@@ -259,10 +279,9 @@ class FluentPageHeaderDelegate extends SliverPersistentHeaderDelegate {
 
 /// The collapsed frosted title capsule.
 ///
-/// A [GlassButton] is used only because it is the package's lightweight
-/// single-surface material; taps are swallowed by the parent [IgnorePointer],
-/// and the press physics are neutralised so it reads as a static pill rather
-/// than a control.
+/// [GlassChip] supplies the capsule material. The parent blocks pointers,
+/// semantics and focus, and the motion values are neutral, so it reads as a
+/// static pill rather than a control.
 class _GlassTitlePill extends StatelessWidget {
   const _GlassTitlePill({required this.title, required this.isDark});
 
@@ -275,30 +294,25 @@ class _GlassTitlePill extends StatelessWidget {
     return ValueListenableBuilder<String>(
       valueListenable: liquidGlassQualitySetting,
       builder: (context, qualityName, _) {
-        return GlassButton.custom(
+        return GlassChip(
+          label: title,
+          // The pill is informational: the parent blocks pointers, semantics
+          // and focus. A no-op tap keeps the chip's glass at full strength
+          // (a disabled chip is painted at half opacity) while the neutral
+          // motion values stop it reacting if a pointer ever reaches it.
           onTap: () {},
-          height: 36,
           interactionScale: 1,
           stretch: 0,
           anchorStretch: false,
-          canRequestFocus: false,
-          excludeFromSemantics: true,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          labelStyle: TextStyle(
+            color: color,
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.2,
+          ),
           useOwnLayer: true,
           quality: parseGlassQuality(qualityName),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: color,
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.2,
-              ),
-            ),
-          ),
         );
       },
     );

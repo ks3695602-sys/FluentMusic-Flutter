@@ -29,12 +29,22 @@ class TrackInfo {
     this.album,
     this.duration,
     this.videoId,
+    this.rawTitle,
+    this.rawArtist,
   });
 
   final String title;
   final String artist;
   final String? album;
   final Duration? duration;
+
+  /// The untouched upload title, before the display formatter split it into
+  /// artist/title. Providers search this when the split guessed wrong, e.g.
+  /// "Dhurandhar - Title Track | Ranveer Singh, Shashwat Sachdev".
+  final String? rawTitle;
+
+  /// The upload's channel/author, kept for the same rescue search.
+  final String? rawArtist;
 
   /// YouTube video id, when the caller has one.
   ///
@@ -47,12 +57,16 @@ class TrackInfo {
     String? artist,
     String? album,
     String? videoId,
+    String? rawTitle,
+    String? rawArtist,
   }) => TrackInfo(
     title: title ?? this.title,
     artist: artist ?? this.artist,
     album: album ?? this.album,
     duration: duration,
     videoId: videoId ?? this.videoId,
+    rawTitle: rawTitle ?? this.rawTitle,
+    rawArtist: rawArtist ?? this.rawArtist,
   );
 }
 

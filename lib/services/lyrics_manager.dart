@@ -242,26 +242,30 @@ class LyricsManager {
         return _tryVariants(
           variants,
           (variant) => fetchBetterLyrics(variant, client: _client),
+          maxVariants: 6,
         );
       case LyricsProvider.betterLyricsPortato:
         return _tryVariants(
           variants,
           (variant) =>
               fetchBetterLyrics(variant, client: _client, portato: true),
+          maxVariants: 6,
         );
       case LyricsProvider.youLyPlus:
         return _tryVariants(
           variants,
           (variant) => fetchYouLyPlus(variant, client: _client),
+          maxVariants: 6,
         );
       case LyricsProvider.binimum:
-        return _tryVariants(variants, _fetchFromBinimum);
+        return _tryVariants(variants, _fetchFromBinimum, maxVariants: 6);
       case LyricsProvider.lrclib:
-        return _tryVariants(variants, _fetchFromLrclib);
+        return _tryVariants(variants, _fetchFromLrclib, maxVariants: 6);
       case LyricsProvider.kuGou:
         return _tryVariants(
           variants,
           (variant) => fetchKuGou(variant, client: _client),
+          maxVariants: 6,
         );
       case LyricsProvider.megalobiz:
         return _tryVariants(
@@ -291,9 +295,10 @@ class LyricsManager {
 
   Future<Lyrics?> _tryVariants(
     List<TrackInfo> variants,
-    Future<Lyrics?> Function(TrackInfo) fetch,
-  ) async {
-    for (final variant in variants.take(2)) {
+    Future<Lyrics?> Function(TrackInfo) fetch, {
+    int maxVariants = 2,
+  }) async {
+    for (final variant in variants.take(maxVariants)) {
       final lyrics = await fetch(variant);
       if (lyrics != null && !lyrics.isEmpty) return lyrics;
     }
