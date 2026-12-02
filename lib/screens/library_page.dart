@@ -300,49 +300,55 @@ class _LibraryPageState extends State<LibraryPage> {
       child: Stack(
         children: [
           Positioned(
-            right: -14,
-            bottom: -14,
-            child: Icon(
-              icon,
-              size: 104,
-              color: CupertinoColors.white.withValues(alpha: 0.14),
+            right: 18,
+            top: 0,
+            bottom: 0,
+            child: Center(
+              child: Icon(
+                icon,
+                size: 44,
+                color: CupertinoColors.white.withValues(alpha: 0.82),
+              ),
             ),
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: TextStyle(
-                  color: CupertinoColors.white.withValues(alpha: 0.78),
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
+          Padding(
+            padding: const EdgeInsets.only(right: 44),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: CupertinoColors.white.withValues(alpha: 0.78),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
-              const Spacer(),
-              Text(
-                value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: CupertinoColors.white,
-                  fontSize: valueSize,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.8,
+                const Spacer(),
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: CupertinoColors.white,
+                    fontSize: valueSize,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.8,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                caption,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: CupertinoColors.white.withValues(alpha: 0.72),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
+                const SizedBox(height: 4),
+                Text(
+                  caption,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: CupertinoColors.white.withValues(alpha: 0.72),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -542,8 +548,16 @@ class _LibraryPageState extends State<LibraryPage> {
         child: Row(
           children: [
             const SizedBox(width: 14),
-            Icon(icon, color: color, size: 25),
-            const SizedBox(width: 13),
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Icon(icon, color: CupertinoColors.white, size: 18),
+            ),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
