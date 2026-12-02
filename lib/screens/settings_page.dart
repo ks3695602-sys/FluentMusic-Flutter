@@ -18,10 +18,12 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart' show Theme;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:musify/constants/version.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/screens/settings/account_page.dart';
 import 'package:musify/screens/settings/settings_subpages.dart';
 import 'package:musify/screens/settings/updates_page.dart';
+import 'package:musify/widgets/chrome/fluent_page_header.dart';
 import 'package:musify/widgets/mini_player_bottom_space.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -34,8 +36,6 @@ class SettingsPage extends StatelessWidget {
     final subtitleColor = isDark
         ? CupertinoColors.white.withValues(alpha: 0.6)
         : const Color(0xFF8E8E93);
-    final topPadding = MediaQuery.paddingOf(context).top;
-
     void open(Widget page) {
       Navigator.of(
         context,
@@ -46,139 +46,141 @@ class SettingsPage extends StatelessWidget {
     return GlassScaffold(
       contentAwareBrightness: true,
       background: buildSubpageBackground(isDark),
-      body: ListView(
-        physics: const BouncingScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(16, topPadding + 18, 16, 28),
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  context.l10n?.settings ?? 'Settings',
-                  style: TextStyle(
-                    fontSize: 34,
-                    fontWeight: FontWeight.bold,
-                    color: titleColor,
-                    letterSpacing: -0.8,
+      body: SafeArea(
+        bottom: false,
+        child: CustomScrollView(
+          physics: const BouncingScrollPhysics(),
+          slivers: [
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: FluentPageHeaderDelegate(
+                title: context.l10n?.settings ?? 'Settings',
+                subtitle: 'FluentMusic $appVersion · Liquid Glass edition',
+                isDark: isDark,
+                expandedExtent: 108,
+                actions: [
+                  FluentHeaderAction(
+                    icon: Icon(
+                      CupertinoIcons.person_crop_circle,
+                      color: titleColor,
+                      size: 22,
+                    ),
+                    onPressed: () => open(const AccountSettingsPage()),
+                    semanticLabel: 'Open account settings',
                   ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  'FluentMusic 1.5.4 · Liquid Glass edition',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: subtitleColor,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          _SettingsSection(
-            header: 'Your stuff',
-            children: [
-              _SettingsTile(
-                title: 'Account',
-                subtitle: 'Optional sign-in for library sync',
-                icon: CupertinoIcons.person_fill,
-                tint: const Color(0xFFFF453A),
-                onTap: () => open(const AccountSettingsPage()),
-              ),
-              _SettingsTile(
-                title: 'Listening Stats',
-                subtitle: 'Top songs, artists and history',
-                icon: CupertinoIcons.chart_bar_fill,
-                tint: const Color(0xFFFF9F0A),
-                onTap: () => open(const ListeningStatsSettingsPage()),
-              ),
-            ],
-          ),
-
-          _SettingsSection(
-            header: 'Look & sound',
-            children: [
-              _SettingsTile(
-                title: 'Appearance',
-                subtitle: 'Themes, layout and Glass Lab',
-                icon: CupertinoIcons.paintbrush_fill,
-                tint: const Color(0xFFFF3B30),
-                onTap: () => open(const AppearanceSettingsPage()),
-              ),
-              _SettingsTile(
-                title: 'Playback',
-                subtitle: 'Crossfade and background play',
-                icon: CupertinoIcons.music_note_2,
-                tint: const Color(0xFF0A84FF),
-                onTap: () => open(const PlaybackSettingsPage()),
-              ),
-              _SettingsTile(
-                title: 'FluentMusic Canvas',
-                subtitle: 'Sources, mobile data and cache',
-                icon: CupertinoIcons.circle_grid_hex_fill,
-                tint: const Color(0xFFFF9F0A),
-                onTap: () => open(const CanvasSettingsPage()),
-              ),
-              _SettingsTile(
-                title: 'Lyrics',
-                subtitle: 'Providers, translation and timed lyrics',
-                icon: CupertinoIcons.doc_text_fill,
-                tint: const Color(0xFFFF375F),
-                onTap: () => open(const LyricsSettingsPage()),
-              ),
-            ],
-          ),
-
-          _SettingsSection(
-            header: 'Preferences',
-            children: [
-              _SettingsTile(
-                title: 'Content',
-                subtitle: 'Language, country, recommendations',
-                icon: CupertinoIcons.globe,
-                tint: const Color(0xFF32D74B),
-                onTap: () => open(const ContentSettingsPage()),
-              ),
-              _SettingsTile(
-                title: 'Behaviour',
-                subtitle: 'History, defaults and privacy',
-                icon: CupertinoIcons.slider_horizontal_3,
-                tint: const Color(0xFFEAB308),
-                onTap: () => open(const BehaviorSettingsPage()),
-              ),
-              _SettingsTile(
-                title: 'Android Auto',
-                subtitle: 'Driving playback and data use',
-                icon: CupertinoIcons.car_fill,
-                tint: const Color(0xFF30D158),
-                onTap: () => open(const AndroidAutoSettingsPage()),
-              ),
-              _SettingsTile(
-                title: 'Updates',
-                subtitle: 'Automatic checks and release notes',
-                icon: CupertinoIcons.arrow_down_circle_fill,
-                tint: const Color(0xFFFF2D55),
-                onTap: () => open(const UpdatesSettingsPage()),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 10),
-          Center(
-            child: Text(
-              'v1.5.4 (18) · built with an unhealthy amount of glass',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 11.5,
-                color: subtitleColor.withValues(alpha: 0.85),
+                ],
               ),
             ),
-          ),
-          const SizedBox(height: 8),
-          const MiniPlayerBottomSpace(),
-        ],
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 28),
+              sliver: SliverList.list(
+                children: [
+                  _SettingsSection(
+                    header: 'Your stuff',
+                    children: [
+                      _SettingsTile(
+                        title: 'Account',
+                        subtitle: 'Optional sign-in for library sync',
+                        icon: CupertinoIcons.person_fill,
+                        tint: const Color(0xFFFF453A),
+                        onTap: () => open(const AccountSettingsPage()),
+                      ),
+                      _SettingsTile(
+                        title: 'Listening Stats',
+                        subtitle: 'Top songs, artists and history',
+                        icon: CupertinoIcons.chart_bar_fill,
+                        tint: const Color(0xFFFF9F0A),
+                        onTap: () => open(const ListeningStatsSettingsPage()),
+                      ),
+                    ],
+                  ),
+
+                  _SettingsSection(
+                    header: 'Look & sound',
+                    children: [
+                      _SettingsTile(
+                        title: 'Appearance',
+                        subtitle: 'Themes, layout and Glass Lab',
+                        icon: CupertinoIcons.paintbrush_fill,
+                        tint: const Color(0xFFFF3B30),
+                        onTap: () => open(const AppearanceSettingsPage()),
+                      ),
+                      _SettingsTile(
+                        title: 'Playback',
+                        subtitle: 'Crossfade and background play',
+                        icon: CupertinoIcons.music_note_2,
+                        tint: const Color(0xFF0A84FF),
+                        onTap: () => open(const PlaybackSettingsPage()),
+                      ),
+                      _SettingsTile(
+                        title: 'FluentMusic Canvas',
+                        subtitle: 'Sources, mobile data and cache',
+                        icon: CupertinoIcons.circle_grid_hex_fill,
+                        tint: const Color(0xFFFF9F0A),
+                        onTap: () => open(const CanvasSettingsPage()),
+                      ),
+                      _SettingsTile(
+                        title: 'Lyrics',
+                        subtitle: 'Providers, translation and timed lyrics',
+                        icon: CupertinoIcons.doc_text_fill,
+                        tint: const Color(0xFFFF375F),
+                        onTap: () => open(const LyricsSettingsPage()),
+                      ),
+                    ],
+                  ),
+
+                  _SettingsSection(
+                    header: 'Preferences',
+                    children: [
+                      _SettingsTile(
+                        title: 'Content',
+                        subtitle: 'Language, country, recommendations',
+                        icon: CupertinoIcons.globe,
+                        tint: const Color(0xFF32D74B),
+                        onTap: () => open(const ContentSettingsPage()),
+                      ),
+                      _SettingsTile(
+                        title: 'Behaviour',
+                        subtitle: 'History, defaults and privacy',
+                        icon: CupertinoIcons.slider_horizontal_3,
+                        tint: const Color(0xFFEAB308),
+                        onTap: () => open(const BehaviorSettingsPage()),
+                      ),
+                      _SettingsTile(
+                        title: 'Android Auto',
+                        subtitle: 'Driving playback and data use',
+                        icon: CupertinoIcons.car_fill,
+                        tint: const Color(0xFF30D158),
+                        onTap: () => open(const AndroidAutoSettingsPage()),
+                      ),
+                      _SettingsTile(
+                        title: 'Updates',
+                        subtitle: 'Automatic checks and release notes',
+                        icon: CupertinoIcons.arrow_down_circle_fill,
+                        tint: const Color(0xFFFF2D55),
+                        onTap: () => open(const UpdatesSettingsPage()),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 10),
+                  Center(
+                    child: Text(
+                      'v1.5.7 (21) · built with an unhealthy amount of glass',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: subtitleColor.withValues(alpha: 0.85),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const MiniPlayerBottomSpace(),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -32,6 +32,7 @@ import 'package:musify/services/common_services.dart';
 import 'package:musify/services/listening_stats_service.dart';
 import 'package:musify/services/playlist_download_service.dart';
 import 'package:musify/services/playlists_manager.dart';
+import 'package:musify/services/search_bridge.dart';
 import 'package:musify/services/router_service.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/app_utils.dart';
@@ -42,6 +43,7 @@ import 'package:musify/utilities/flutter_toast.dart';
 import 'package:musify/utilities/offline_playlist_dialogs.dart';
 import 'package:musify/utilities/playlist_dialogs.dart';
 import 'package:musify/utilities/playlist_utils.dart';
+import 'package:musify/widgets/chrome/fluent_page_header.dart';
 import 'package:musify/widgets/confirmation_dialog.dart';
 import 'package:musify/widgets/library/library_artists_grid.dart';
 import 'package:musify/widgets/mini_player_bottom_space.dart';
@@ -121,6 +123,9 @@ class _LibraryPageState extends State<LibraryPage> {
       }
     }
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final titleColor = isDark ? CupertinoColors.white : const Color(0xFF1C1C1E);
+
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: SafeArea(
@@ -143,58 +148,33 @@ class _LibraryPageState extends State<LibraryPage> {
               child: CustomScrollView(
                 physics: const BouncingScrollPhysics(),
                 slivers: [
-                  SliverToBoxAdapter(
-                    child: Builder(
-                      builder: (ctx) {
-                        final isDark =
-                            Theme.of(ctx).brightness == Brightness.dark;
-                        final titleColor = isDark
-                            ? CupertinoColors.white
-                            : const Color(0xFF1C1C1E);
-                        final iconBgColor = isDark
-                            ? CupertinoColors.white.withValues(alpha: 0.12)
-                            : const Color(0xFF000000).withValues(alpha: 0.08);
-                        final iconBorderColor = isDark
-                            ? CupertinoColors.white.withValues(alpha: 0.20)
-                            : const Color(0xFF000000).withValues(alpha: 0.15);
-
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 12, bottom: 16),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                context.l10n?.library ?? 'Library',
-                                style: TextStyle(
-                                  color: titleColor,
-                                  fontSize: 32,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.6,
-                                ),
-                              ),
-                              GestureDetector(
-                                onTap: () => showCreatePlaylistDialog(context),
-                                child: Container(
-                                  width: 38,
-                                  height: 38,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: iconBgColor,
-                                    border: Border.all(
-                                      color: iconBorderColor,
-                                    ),
-                                  ),
-                                  child: Icon(
-                                    CupertinoIcons.add,
-                                    color: titleColor,
-                                    size: 22,
-                                  ),
-                                ),
-                              ),
-                            ],
+                  SliverPersistentHeader(
+                    pinned: true,
+                    delegate: FluentPageHeaderDelegate(
+                      title: context.l10n?.library ?? 'Library',
+                      isDark: isDark,
+                      horizontalInset: 0,
+                      showBarTint: false,
+                      actions: [
+                        FluentHeaderAction(
+                          icon: Icon(
+                            CupertinoIcons.search,
+                            color: titleColor,
+                            size: 21,
                           ),
-                        );
-                      },
+                          onPressed: InlineSearchBridge.requestActivate,
+                          semanticLabel: 'Search',
+                        ),
+                        FluentHeaderAction(
+                          icon: Icon(
+                            CupertinoIcons.add,
+                            color: titleColor,
+                            size: 22,
+                          ),
+                          onPressed: () => showCreatePlaylistDialog(context),
+                          semanticLabel: 'Create playlist',
+                        ),
+                      ],
                     ),
                   ),
                   SliverToBoxAdapter(child: _buildLibraryOverview()),

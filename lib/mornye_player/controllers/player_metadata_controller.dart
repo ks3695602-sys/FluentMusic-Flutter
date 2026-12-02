@@ -223,6 +223,7 @@ class PlayerMetadataController extends ChangeNotifier {
     item.artist,
     item.title,
     duration: item.duration,
+    album: item.extras?['album']?.toString(),
     videoId: item.extras?['ytid']?.toString(),
   );
 

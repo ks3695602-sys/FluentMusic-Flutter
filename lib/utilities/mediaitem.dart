@@ -62,6 +62,7 @@ MediaItem mapToMediaItem(Map song) {
       'lowResImage': song['lowResImage'],
       'ytid': song['ytid'],
       'artistId': song['artistId'],
+      'album': song['album'],
       'videoAuthor': song['videoAuthor'],
       'isLive': song['isLive'],
       'isPreview': song['isPreview'] == true,

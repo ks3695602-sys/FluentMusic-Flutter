@@ -42,23 +42,23 @@ class TrackInfo {
   /// title/artist search, so the lookup cannot drift to a live or remix cut.
   final String? videoId;
 
-  TrackInfo copyWith({String? title, String? artist, String? videoId}) =>
-      TrackInfo(
-        title: title ?? this.title,
-        artist: artist ?? this.artist,
-        album: album,
-        duration: duration,
-        videoId: videoId ?? this.videoId,
-      );
+  TrackInfo copyWith({
+    String? title,
+    String? artist,
+    String? album,
+    String? videoId,
+  }) => TrackInfo(
+    title: title ?? this.title,
+    artist: artist ?? this.artist,
+    album: album ?? this.album,
+    duration: duration,
+    videoId: videoId ?? this.videoId,
+  );
 }
 
 /// One timed word/syllable of an enhanced synchronized (LRC) lyrics file.
 class LyricWord {
-  const LyricWord({
-    required this.text,
-    required this.start,
-    required this.end,
-  });
+  const LyricWord({required this.text, required this.start, required this.end});
 
   final String text;
   final Duration start;
@@ -70,12 +70,7 @@ class LyricWord {
 
 /// One timed line of a synchronized (LRC) lyrics file with word-sync support.
 class LyricLine {
-  const LyricLine(
-    this.start,
-    this.text, {
-    this.end,
-    this.words = const [],
-  });
+  const LyricLine(this.start, this.text, {this.end, this.words = const []});
 
   final Duration start;
   final Duration? end;
@@ -104,8 +99,8 @@ class LyricLine {
     final result = <LyricWord>[];
     for (var i = 0; i < splitWords.length; i++) {
       final w = splitWords[i];
-      final wordMillis =
-          (lineDuration.inMilliseconds * (w.length / totalChars)).round();
+      final wordMillis = (lineDuration.inMilliseconds * (w.length / totalChars))
+          .round();
       final wordEnd = (i == splitWords.length - 1)
           ? (end ?? (currentStart + Duration(milliseconds: wordMillis)))
           : (currentStart + Duration(milliseconds: wordMillis));
@@ -140,8 +135,9 @@ const int _defaultMaxUnbrokenLyricGraphemes = 5;
 const String _lyricZeroWidthBreak = '\u200B';
 final RegExp _lyricTokenPattern = RegExp(r'\S+');
 final RegExp _lyricMarkupPattern = RegExp(r'<[^>]+>');
-final RegExp _lyricTimestampPattern =
-    RegExp(r'\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\]');
+final RegExp _lyricTimestampPattern = RegExp(
+  r'\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\]',
+);
 
 String _cleanLyricForDisplay(String text, {bool collapseWhitespace = false}) {
   var clean = text
@@ -181,11 +177,7 @@ String wrapLongLyricTokens(
   int maxGraphemes = _defaultMaxUnbrokenLyricGraphemes,
 }) {
   if (maxGraphemes < 1) {
-    throw ArgumentError.value(
-      maxGraphemes,
-      'maxGraphemes',
-      'must be positive',
-    );
+    throw ArgumentError.value(maxGraphemes, 'maxGraphemes', 'must be positive');
   }
   final offsets = _longTokenBreakOffsets(text, maxGraphemes);
   if (offsets.isEmpty) return text;
@@ -207,12 +199,7 @@ String wrapLongLyricTokens(
 /// [plain] is always usable text. [synced] is only set by providers that
 /// return timestamps (e.g. LRCLIB) and is sorted by start time.
 class Lyrics {
-  const Lyrics({
-    required this.source,
-    this.plain,
-    this.synced,
-    this.credit,
-  });
+  const Lyrics({required this.source, this.plain, this.synced, this.credit});
 
   /// Human readable provider name, e.g. `lrclib.net`.
   final String source;
@@ -260,9 +247,7 @@ class Lyrics {
   }
 
   /// Formats lyrics for flutter_lyric and adds zero-width breaks to long tokens.
-  String toLrc({
-    int maxUnbrokenGraphemes = _defaultMaxUnbrokenLyricGraphemes,
-  }) {
+  String toLrc({int maxUnbrokenGraphemes = _defaultMaxUnbrokenLyricGraphemes}) {
     if (maxUnbrokenGraphemes < 1) {
       throw ArgumentError.value(
         maxUnbrokenGraphemes,
@@ -282,9 +267,10 @@ class Lyrics {
     for (final line in lines) {
       final m = line.start.inMinutes.toString().padLeft(2, '0');
       final s = (line.start.inSeconds % 60).toString().padLeft(2, '0');
-      final ms = ((line.start.inMilliseconds % 1000) ~/ 10)
-          .toString()
-          .padLeft(2, '0');
+      final ms = ((line.start.inMilliseconds % 1000) ~/ 10).toString().padLeft(
+        2,
+        '0',
+      );
       final cleanText = wrapLongLyricTokens(
         _cleanLyricForDisplay(line.text, collapseWhitespace: true),
         maxGraphemes: maxUnbrokenGraphemes,
@@ -296,9 +282,7 @@ class Lyrics {
 
   /// Formats lyrics for flutter_lyric's QRC parser with optional word timing.
   /// Long tokens receive zero-width break opportunities for safe wrapping.
-  String toQrc({
-    int maxUnbrokenGraphemes = _defaultMaxUnbrokenLyricGraphemes,
-  }) {
+  String toQrc({int maxUnbrokenGraphemes = _defaultMaxUnbrokenLyricGraphemes}) {
     if (maxUnbrokenGraphemes < 1) {
       throw ArgumentError.value(
         maxUnbrokenGraphemes,
@@ -321,8 +305,8 @@ class Lyrics {
       final lineEndMs = (line.end != null && line.end! > line.start)
           ? line.end!.inMilliseconds
           : (i + 1 < lines.length
-              ? lines[i + 1].start.inMilliseconds
-              : lineStartMs + 4000);
+                ? lines[i + 1].start.inMilliseconds
+                : lineStartMs + 4000);
       final lineDurMs = (lineEndMs - lineStartMs).clamp(200, 30000);
 
       if (line.hasWordSync) {
@@ -351,5 +335,54 @@ class Lyrics {
       }
     }
     return buffer.toString();
+  }
+}
+
+/// One track returned by a lyrics catalogue search.
+///
+/// Kept separate from [Lyrics] because a search result carries the track's
+/// identity (title, artist, album) alongside the lyrics preview; opening a
+/// result can then show the full text without another lookup.
+class LyricsSearchResult {
+  const LyricsSearchResult({
+    required this.title,
+    required this.artist,
+    this.album,
+    this.duration,
+    this.plain,
+    this.synced,
+    required this.source,
+  });
+
+  final String title;
+  final String artist;
+  final String? album;
+  final Duration? duration;
+  final String? plain;
+  final List<LyricLine>? synced;
+  final String source;
+
+  bool get isSynced => synced != null && synced!.isNotEmpty;
+
+  /// Full text for the preview sheet: synced lines when available, otherwise
+  /// the provider's plain text.
+  String get text {
+    final timed = synced;
+    if (timed != null && timed.isNotEmpty) {
+      return timed
+          .map((line) => line.text)
+          .where((line) => line.trim().isNotEmpty)
+          .join('\n');
+    }
+    return plain?.trim() ?? '';
+  }
+
+  /// First meaningful line, used in the search result row.
+  String get preview {
+    for (final line in text.split('\n')) {
+      final trimmed = line.trim();
+      if (trimmed.isNotEmpty) return trimmed;
+    }
+    return '';
   }
 }
